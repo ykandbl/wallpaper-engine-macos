@@ -1,0 +1,615 @@
+//
+//  ScriptTransformer.swift
+//  Wallpaper Engine for macOS
+//
+//  Transforms Wallpaper Engine ES modules into JavaScriptCore-compatible
+//  closures and provides the shared SceneScript host surface used by them.
+//
+
+import Foundation
+
+enum SceneScriptValueKind: String, Equatable {
+    case bool
+    case number
+    case vec2
+    case vec3
+    case vec4
+    case string
+}
+
+struct ScriptTransformer {
+
+    /// Shared objects live outside individual script closures. This mirrors the
+    /// official runtime contract: top-level variables remain isolated, while
+    /// `thisLayer`, `thisScene.getLayer(...)`, `input`, and `shared` refer to
+    /// scene-wide state.
+    static let hostBootstrap = #"""
+    globalThis.__sceneLayersById = {};
+    globalThis.__sceneLayersByName = {};
+    globalThis.__dirtySceneLayerIds = [];
+    globalThis.__nextSyntheticLayerId = -1000000;
+    globalThis.__sceneCtx = globalThis.__sceneCtx || {};
+    globalThis.__hostActions = globalThis.__hostActions || [];
+    globalThis.__localStorageData = globalThis.__localStorageData || {};
+
+    globalThis.__hostVec3 = function(value, fallback) {
+      if (value instanceof Vec3) return new Vec3(value);
+      if (typeof value === 'string') return new Vec3(value);
+      if (typeof value === 'number') return new Vec3(value);
+      if (Array.isArray(value)) {
+        return new Vec3(Number(value[0] || 0), Number(value[1] || 0), Number(value[2] || 0));
+      }
+      value = value || fallback || {};
+      return new Vec3(Number(value.x || 0), Number(value.y || 0), Number(value.z || 0));
+    };
+
+    globalThis.__hostVec2 = function(value) {
+      if (value instanceof Vec2) return new Vec2(value);
+      if (typeof value === 'string') return new Vec2(value);
+      if (typeof value === 'number') return new Vec2(value);
+      if (Array.isArray(value)) return new Vec2(Number(value[0] || 0), Number(value[1] || 0));
+      value = value || {};
+      return new Vec2(Number(value.x || 0), Number(value.y || 0));
+    };
+
+    globalThis.__hostVec4 = function(value) {
+      if (value instanceof Vec4) return new Vec4(value);
+      if (typeof value === 'string') return new Vec4(value);
+      if (typeof value === 'number') return new Vec4(value);
+      if (Array.isArray(value)) {
+        return new Vec4(
+          Number(value[0] || 0), Number(value[1] || 0),
+          Number(value[2] || 0), Number(value[3] || 0)
+        );
+      }
+      value = value || {};
+      return new Vec4(
+        Number(value.x || 0), Number(value.y || 0),
+        Number(value.z || 0), Number(value.w || 0)
+      );
+    };
+
+    globalThis.__coerceSceneValue = function(value, kind) {
+      if (kind === 'vec3') return globalThis.__hostVec3(value);
+      if (kind === 'vec2') return globalThis.__hostVec2(value);
+      if (kind === 'vec4') return globalThis.__hostVec4(value);
+      if (kind === 'bool') return Boolean(value);
+      if (kind === 'number') {
+        var number = Number(value);
+        return isFinite(number) ? number : 0;
+      }
+      return value == null ? '' : String(value);
+    };
+
+    globalThis.__sceneLayerForSeed = function(seed) {
+      seed = seed || {};
+      var id = Number(seed.id);
+      if (!isFinite(id)) id = 0;
+      var key = String(id);
+      var existing = globalThis.__sceneLayersById[key];
+      if (existing) return existing;
+
+      var values = {
+        origin: globalThis.__hostVec3(seed.origin),
+        scale: globalThis.__hostVec3(seed.scale || {x:1,y:1,z:1}),
+        angles: globalThis.__hostVec3(seed.angles),
+        size: globalThis.__hostVec3(seed.size),
+        visible: seed.visible !== false,
+        alpha: Number(seed.alpha == null ? 1 : seed.alpha),
+        color: globalThis.__hostVec3(seed.color || {x:1,y:1,z:1})
+      };
+      var dirty = {};
+      var dirtyLayerQueue = globalThis.__indexedSceneScriptMutationDrainEnabled
+        ? globalThis.__dirtySceneLayerIds
+        : null;
+      Object.defineProperty(dirty, '__queuedForDrain', {
+        value: false,
+        writable: true,
+        enumerable: false,
+        configurable: false
+      });
+      var layer = {
+        id: id,
+        name: String(seed.name || ''),
+        alignment: String(seed.alignment || ''),
+        __parentId: seed.parent == null ? null : Number(seed.parent),
+        __values: values,
+        __dirtyFields: dirty
+      };
+
+      function trackedVector(name) {
+        Object.defineProperty(layer, name, {
+          enumerable: true,
+          configurable: false,
+          get: function(){ return values[name]; },
+          set: function(value){
+            values[name] = globalThis.__hostVec3(value);
+            dirty[name] = true;
+            if (dirtyLayerQueue && !dirty.__queuedForDrain) {
+              dirty.__queuedForDrain = true;
+              dirtyLayerQueue.push(key);
+            }
+          }
+        });
+      }
+      function trackedScalar(name, convert) {
+        Object.defineProperty(layer, name, {
+          enumerable: true,
+          configurable: false,
+          get: function(){ return values[name]; },
+          set: function(value){
+            values[name] = convert(value);
+            dirty[name] = true;
+            if (dirtyLayerQueue && !dirty.__queuedForDrain) {
+              dirty.__queuedForDrain = true;
+              dirtyLayerQueue.push(key);
+            }
+          }
+        });
+      }
+      trackedVector('origin');
+      trackedVector('scale');
+      trackedVector('angles');
+      trackedVector('size');
+      trackedVector('color');
+      trackedScalar('visible', Boolean);
+      trackedScalar('alpha', Number);
+
+      layer.getParent = function() {
+        if (layer.__parentId == null) return null;
+        return globalThis.__sceneLayersById[String(layer.__parentId)] || null;
+      };
+      layer.getTransformMatrix = function() {
+        var chain = [];
+        var current = layer;
+        var visited = {};
+        while (current && chain.length < 64 && !visited[String(current.id)]) {
+          visited[String(current.id)] = true;
+          chain.push(current);
+          current = current.getParent();
+        }
+        var position = new Vec3(0);
+        var scale = new Vec3(1);
+        for (var i = chain.length - 1; i >= 0; --i) {
+          position = position.add(chain[i].origin.multiply(scale));
+          scale = scale.multiply(chain[i].scale);
+        }
+        var matrix = new Mat4();
+        matrix.m[0] = scale.x;
+        matrix.m[5] = scale.y;
+        matrix.m[10] = scale.z;
+        matrix.m[12] = position.x;
+        matrix.m[13] = position.y;
+        matrix.m[14] = position.z;
+        return matrix;
+      };
+      layer.play = function(){ globalThis.__hostActions.push({type:'playSound', name:layer.name}); };
+      layer.pause = function(){ globalThis.__hostActions.push({type:'pauseSound', name:layer.name}); };
+      layer.getAnimation = function(animation) {
+        animation = animation == null ? '' : String(animation);
+        return {
+          play: function(){ globalThis.__hostActions.push({type:'playAnimation', name:layer.name, animation:animation}); },
+          pause: function(){ globalThis.__hostActions.push({type:'pauseAnimation', name:layer.name, animation:animation}); },
+          stop: function(){ globalThis.__hostActions.push({type:'pauseAnimation', name:layer.name, animation:animation}); }
+        };
+      };
+      layer.getTextureAnimation = function() {
+        return {
+          play: function(){},
+          pause: function(){},
+          stop: function(){},
+          setFrame: function(frame){ layer.__textureAnimationFrame = Number(frame || 0); }
+        };
+      };
+
+      globalThis.__sceneLayersById[key] = layer;
+      if (layer.name) globalThis.__sceneLayersByName[layer.name] = layer;
+      return layer;
+    };
+
+    globalThis.__configureSceneLayers = function(seeds) {
+      seeds = seeds || [];
+      for (var i = 0; i < seeds.length; ++i) globalThis.__sceneLayerForSeed(seeds[i]);
+    };
+
+    globalThis.__sceneHost = {
+      get time(){ return Number(globalThis.__sceneCtx.time || 0); },
+      get currentTime(){ return Number(globalThis.__sceneCtx.time || 0); },
+      get dt(){ return Number(globalThis.__sceneCtx.dt || 0); },
+      get fps(){ return Number(globalThis.__sceneCtx.fps || 60); },
+      getLayer: function(name){
+        name = String(name);
+        var existing = globalThis.__sceneLayersByName[name];
+        if (existing) return existing;
+        return globalThis.__sceneLayerForSeed({
+          id: globalThis.__nextSyntheticLayerId--,
+          name: name
+        });
+      }
+    };
+
+    globalThis.__sceneInput = {
+      get cursorWorldPosition(){ return globalThis.__hostVec3(globalThis.__sceneCtx.cursorWorldPosition); },
+      get cursorScreenPosition(){ return globalThis.__hostVec3(globalThis.__sceneCtx.cursorScreenPosition); },
+      get cursorLeftDown(){ return Boolean(globalThis.__sceneCtx.cursorLeftDown); }
+    };
+
+    globalThis.__sceneLocalStorage = {
+      get: function(key){ return globalThis.__localStorageData[String(key)]; },
+      set: function(key, value){ globalThis.__localStorageData[String(key)] = value; globalThis.__localStorageDirty = true; },
+      delete: function(key){ delete globalThis.__localStorageData[String(key)]; globalThis.__localStorageDirty = true; },
+      clear: function(){ globalThis.__localStorageData = {}; globalThis.__localStorageDirty = true; }
+    };
+
+    globalThis.__createTimerHost = function() {
+      var records = {};
+      var nextId = 1;
+      function schedule(callback, milliseconds, repeats) {
+        var id = nextId++;
+        var delay = Math.max(0, Number(milliseconds || 0) / 1000);
+        var now = Number(globalThis.__sceneCtx.time || 0);
+        records[id] = {callback:callback, delay:delay, due:now + delay, repeats:repeats};
+        var cancel = function(){ delete records[id]; };
+        cancel.__timerId = id;
+        return cancel;
+      }
+      return {
+        setTimeout: function(callback, milliseconds){ return schedule(callback, milliseconds, false); },
+        setInterval: function(callback, milliseconds){ return schedule(callback, milliseconds, true); },
+        clear: function(token){
+          if (typeof token === 'function') token();
+          else if (token && token.__timerId) delete records[token.__timerId];
+          else delete records[Number(token)];
+        },
+        run: function(){
+          var now = Number(globalThis.__sceneCtx.time || 0);
+          Object.keys(records).forEach(function(key){
+            var record = records[key];
+            if (!record || record.due > now) return;
+            if (record.repeats) record.due = now + record.delay;
+            else delete records[key];
+            record.callback();
+          });
+        }
+      };
+    };
+
+    globalThis.__makeSceneEngine = function(timerHost) {
+      return {
+        AUDIO_RESOLUTION_16: 16,
+        AUDIO_RESOLUTION_32: 32,
+        AUDIO_RESOLUTION_64: 64,
+        get frametime(){ return Number(globalThis.__sceneCtx.dt || 0); },
+        get runtime(){ return Number(globalThis.__sceneCtx.time || 0); },
+        get time(){ return Number(globalThis.__sceneCtx.time || 0); },
+        get canvasSize(){ return globalThis.__hostVec3(globalThis.__sceneCtx.canvasSize); },
+        registerAudioBuffers: function(resolution){ return globalThis.__registerAudioBuffers(resolution); },
+        setTimeout: function(callback, milliseconds){ return timerHost.setTimeout(callback, milliseconds); },
+        setInterval: function(callback, milliseconds){ return timerHost.setInterval(callback, milliseconds); },
+        clearTimeout: function(token){ timerHost.clear(token); },
+        clearInterval: function(token){ timerHost.clear(token); },
+        openUserShortcut: function(name){ globalThis.__hostActions.push({type:'openUserShortcut', name:String(name)}); },
+        isPortrait: function(){ var s=this.canvasSize; return s.y > s.x; },
+        isLandscape: function(){ var s=this.canvasSize; return s.x >= s.y; },
+        isWallpaper: function(){ return true; },
+        isScreensaver: function(){ return false; },
+        isMobileDevice: function(){ return false; },
+        isDesktopDevice: function(){ return true; },
+        isRunningInEditor: function(){ return false; }
+      };
+    };
+
+    globalThis.__normalizeSceneEvent = function(event) {
+      event = event || {};
+      ['worldPosition', 'screenPosition', 'textColor', 'primaryColor', 'secondaryColor', 'backgroundColor'].forEach(function(key){
+        if (event[key] != null) event[key] = globalThis.__hostVec3(event[key]);
+      });
+      return event;
+    };
+    """#
+
+    private static let eventNames = [
+        "cursorClick", "cursorDown", "cursorUp", "cursorMove",
+        "cursorEnter", "cursorLeave", "mediaPlaybackChanged",
+        "mediaTimelineChanged", "mediaThumbnailChanged",
+        "mediaPropertiesChanged",
+    ]
+
+    private static func normalizedBody(_ source: String) -> String {
+        var body = source
+        body = body.replacingOccurrences(of: "'use strict';", with: "")
+        body = body.replacingOccurrences(of: "\"use strict\";", with: "")
+        body = body.replacingOccurrences(of: "export ", with: "")
+        return stripImportLines(body)
+    }
+
+    static func transform(source: String, layerId: Int) -> String {
+        let body = normalizedBody(source)
+        let eventMap = eventRegistrationSource()
+        return """
+        (function() {
+          var __id = \(layerId);
+          var __props = Object.assign({}, globalThis.__layerSeedProps || {});
+          var __seedLayer = globalThis.__propertySeedLayer || {id:-__id, name:''};
+          var thisLayer = globalThis.__sceneLayerForSeed(__seedLayer);
+          thisLayer.text = String(globalThis.__layerSeedText || '');
+          var thisScene = globalThis.__sceneHost;
+          var input = globalThis.__sceneInput;
+          var localStorage = globalThis.__sceneLocalStorage;
+          var __timerHost = globalThis.__createTimerHost();
+          var engine = globalThis.__makeSceneEngine(__timerHost);
+          var setTimeout = engine.setTimeout.bind(engine);
+          var setInterval = engine.setInterval.bind(engine);
+          var clearTimeout = engine.clearTimeout.bind(engine);
+          var clearInterval = engine.clearInterval.bind(engine);
+          function createScriptProperties() {
+            var builder = {
+              addSlider:   function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addCheckbox: function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addCombo:    function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addColor:    function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addText:     function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              finish:      function(){ return __props; }
+            };
+            return builder;
+          }
+        \(body)
+          var __initialized = false;
+          var __events = \(eventMap);
+          globalThis.__layers[__id] = {
+            thisLayer: thisLayer,
+            thisScene: thisScene,
+            _init: function() {
+              if (typeof init === 'function') init();
+              __initialized = true;
+              if (typeof applyUserProperties === 'function') applyUserProperties(__props);
+            },
+            _destroy: (typeof destroy === 'function') ? destroy : null,
+            _tick: function() {
+              __timerHost.run();
+              if (typeof update === 'function') {
+                var result = update(thisLayer.text);
+                if (typeof result === 'string') thisLayer.text = result;
+              }
+            },
+            _event: function(name, event) {
+              var callback = __events[name];
+              if (callback) callback(globalThis.__normalizeSceneEvent(event));
+            },
+            _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
+            _setProperties: function(changed) {
+              Object.keys(changed || {}).forEach(function(key){ __props[key] = changed[key]; });
+              if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(changed || {});
+            },
+            _scriptProperties: (typeof scriptProperties !== 'undefined') ? scriptProperties : __props
+          };
+        })();
+        """
+    }
+
+    static func transformProperty(
+        source: String,
+        layerId: Int,
+        property: WESceneScriptedProperty
+    ) -> String {
+        """
+        (\(transformPropertyFactory(
+            source: source,
+            property: property
+        )))(\(layerId));
+        """
+    }
+
+    /// Builds one reusable factory per exact source/property pair. Calling the
+    /// factory still executes the complete module body in a fresh lexical
+    /// environment, so top-level state remains isolated between layers while
+    /// JavaScriptCore can share the nested function code.
+    static func transformPropertyFactory(
+        source: String,
+        property: WESceneScriptedProperty
+    ) -> String {
+        let body = normalizedBody(source)
+        let kind: String
+        switch property {
+        case .origin, .scale, .angles, .color: kind = "vec3"
+        case .visible: kind = "bool"
+        case .alpha: kind = "number"
+        }
+        let eventMap = eventRegistrationSource()
+
+        return """
+        (function(__id) {
+          var __property = '\(property.rawValue)';
+          var __kind = '\(kind)';
+          var __props = Object.assign({}, globalThis.__layerSeedProps || {});
+          var __seedLayer = globalThis.__propertySeedLayer || {id:-__id, name:''};
+          var thisLayer = globalThis.__sceneLayerForSeed(__seedLayer);
+          var __value = globalThis.__coerceSceneValue(globalThis.__propertySeedValue, __kind);
+          thisLayer[__property] = __value;
+          var thisScene = globalThis.__sceneHost;
+          var input = globalThis.__sceneInput;
+          var localStorage = globalThis.__sceneLocalStorage;
+          var __timerHost = globalThis.__createTimerHost();
+          var engine = globalThis.__makeSceneEngine(__timerHost);
+          var setTimeout = engine.setTimeout.bind(engine);
+          var setInterval = engine.setInterval.bind(engine);
+          var clearTimeout = engine.clearTimeout.bind(engine);
+          var clearInterval = engine.clearInterval.bind(engine);
+          function __makeObjectProxy(name, property) {
+            var object = {
+              play: function(){ globalThis.__hostActions.push({type:'playSound', name:name}); },
+              pause: function(){ globalThis.__hostActions.push({type:'pauseSound', name:name}); },
+              getAnimation: function(animation) {
+                animation = animation == null ? '' : String(animation);
+                return {
+                  play: function(){ globalThis.__hostActions.push({type:'playAnimation', name:name, animation:animation, property:property}); },
+                  pause: function(){ globalThis.__hostActions.push({type:'pauseAnimation', name:name, animation:animation, property:property}); },
+                  stop: function(){ globalThis.__hostActions.push({type:'pauseAnimation', name:name, animation:animation, property:property}); }
+                };
+              }
+            };
+            Object.defineProperty(object, property, {
+              get: function(){ return __value; },
+              set: function(value){ __accept(value); }
+            });
+            return object;
+          }
+          var thisObject = __makeObjectProxy(String(__seedLayer.name || ''), __property);
+          function createScriptProperties() {
+            var builder = {
+              addSlider:   function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addCheckbox: function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addCombo:    function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addColor:    function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addText:     function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              finish:      function(){ return __props; }
+            };
+            return builder;
+          }
+        \(body)
+          function __accept(result) {
+            if (typeof result !== 'undefined') __value = globalThis.__coerceSceneValue(result, __kind);
+            thisLayer[__property] = __value;
+          }
+          var __initialized = false;
+          var __events = \(eventMap);
+          globalThis.__layers[__id] = {
+            thisLayer: thisLayer,
+            thisScene: thisScene,
+            _init: function() {
+              if (typeof init === 'function') __accept(init(__value));
+              __initialized = true;
+              if (typeof applyUserProperties === 'function') applyUserProperties(__props);
+            },
+            _destroy: (typeof destroy === 'function') ? destroy : null,
+            _tick: function() {
+              __timerHost.run();
+              if (thisLayer[__property] !== __value) __value = globalThis.__coerceSceneValue(thisLayer[__property], __kind);
+              if (typeof update === 'function') __accept(update(__value));
+            },
+            _event: function(name, event) {
+              var callback = __events[name];
+              if (callback) callback(globalThis.__normalizeSceneEvent(event));
+              if (thisLayer[__property] !== __value) __value = globalThis.__coerceSceneValue(thisLayer[__property], __kind);
+            },
+            _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
+            _setProperties: function(changed) {
+              Object.keys(changed || {}).forEach(function(key){ __props[key] = changed[key]; });
+              if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(changed || {});
+            },
+            _value: function(){ return __value; },
+            _scriptProperties: (typeof scriptProperties !== 'undefined') ? scriptProperties : __props
+          };
+        })
+        """
+    }
+
+    static func transformValue(
+        source: String,
+        layerId: Int,
+        kind: SceneScriptValueKind
+    ) -> String {
+        let body = normalizedBody(source)
+        let eventMap = eventRegistrationSource()
+        return """
+        (function() {
+          var __id = \(layerId);
+          var __kind = '\(kind.rawValue)';
+          var __property = String(globalThis.__settingPropertyName || 'value');
+          var __props = Object.assign({}, globalThis.__layerSeedProps || {});
+          var __seedLayer = globalThis.__propertySeedLayer || {id:-__id, name:''};
+          var thisLayer = globalThis.__sceneLayerForSeed(__seedLayer);
+          var __value = globalThis.__coerceSceneValue(
+            globalThis.__propertySeedValue,
+            __kind
+          );
+          var thisScene = globalThis.__sceneHost;
+          var input = globalThis.__sceneInput;
+          var localStorage = globalThis.__sceneLocalStorage;
+          var __timerHost = globalThis.__createTimerHost();
+          var engine = globalThis.__makeSceneEngine(__timerHost);
+          var setTimeout = engine.setTimeout.bind(engine);
+          var setInterval = engine.setInterval.bind(engine);
+          var clearTimeout = engine.clearTimeout.bind(engine);
+          var clearInterval = engine.clearInterval.bind(engine);
+          function __accept(result) {
+            if (typeof result !== 'undefined') {
+              __value = globalThis.__coerceSceneValue(result, __kind);
+            }
+          }
+          var thisObject = {
+            play: function(){ globalThis.__hostActions.push({type:'playSound', name:String(__seedLayer.name || '')}); },
+            pause: function(){ globalThis.__hostActions.push({type:'pauseSound', name:String(__seedLayer.name || '')}); },
+            getAnimation: function(animation) {
+              animation = animation == null ? '' : String(animation);
+              return {
+                play: function(){ globalThis.__hostActions.push({type:'playAnimation', name:String(__seedLayer.name || ''), animation:animation}); },
+                pause: function(){ globalThis.__hostActions.push({type:'pauseAnimation', name:String(__seedLayer.name || ''), animation:animation}); },
+                stop: function(){ globalThis.__hostActions.push({type:'pauseAnimation', name:String(__seedLayer.name || ''), animation:animation}); }
+              };
+            }
+          };
+          Object.defineProperty(thisObject, __property, {
+            enumerable: true,
+            get: function(){ return __value; },
+            set: function(value){ __accept(value); }
+          });
+          function createScriptProperties() {
+            var builder = {
+              addSlider:   function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addCheckbox: function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addCombo:    function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addColor:    function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              addText:     function(o){ if (!(o.name in __props)) __props[o.name] = o.value; return builder; },
+              finish:      function(){ return __props; }
+            };
+            return builder;
+          }
+        \(body)
+          var __initialized = false;
+          var __events = \(eventMap);
+          globalThis.__layers[__id] = {
+            thisLayer: thisLayer,
+            thisScene: thisScene,
+            _init: function() {
+              if (typeof init === 'function') __accept(init(__value));
+              __initialized = true;
+              if (typeof applyUserProperties === 'function') applyUserProperties(__props);
+            },
+            _destroy: (typeof destroy === 'function') ? destroy : null,
+            _tick: function() {
+              __timerHost.run();
+              if (typeof update === 'function') __accept(update(__value));
+            },
+            _event: function(name, event) {
+              var callback = __events[name];
+              if (callback) callback(globalThis.__normalizeSceneEvent(event));
+            },
+            _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
+            _setProperties: function(changed) {
+              Object.keys(changed || {}).forEach(function(key){ __props[key] = changed[key]; });
+              if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(changed || {});
+            },
+            _value: function(){ return __value; },
+            _scriptProperties: (typeof scriptProperties !== 'undefined') ? scriptProperties : __props
+          };
+        })();
+        """
+    }
+
+    private static func eventRegistrationSource() -> String {
+        let entries = eventNames.map { name in
+            "'\(name)': (typeof \(name) === 'function') ? \(name) : null"
+        }
+        return "{" + entries.joined(separator: ",") + "}"
+    }
+
+    /// Removes whole-line ES6 `import` statements. The official runtime loads
+    /// these modules globally; our stdlib injects the same symbols up front.
+    static func stripImportLines(_ source: String) -> String {
+        source.components(separatedBy: "\n").filter { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return !trimmed.hasPrefix("import ") && trimmed != "import"
+        }.joined(separator: "\n")
+    }
+}

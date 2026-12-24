@@ -1,0 +1,8 @@
+# SwiftPM build & cache outputs
+.build/
+.swiftpm/
+Package.resolved
+*.xcodeproj/
+
+# DerivedData if SwiftPM ever produces it locally
+DerivedData/

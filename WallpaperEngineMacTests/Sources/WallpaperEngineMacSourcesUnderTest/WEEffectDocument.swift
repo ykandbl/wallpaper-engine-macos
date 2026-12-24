@@ -1,0 +1,1 @@
+../../../Wallpaper Engine for macOS/Services/Scene/Model/WEEffectDocument.swift

@@ -1,0 +1,1239 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5E2F1E892A57DF2D0081D69D /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5E2F1E882A57DF2D0081D69D /* Localizable.xcstrings */; };
+		5E32ABFE2A4D595D00A0EEEC /* FilterResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E32ABFD2A4D595D00A0EEEC /* FilterResults.swift */; };
+		5E51A43A2AA30D8B00E46E99 /* UnsafeWallpaper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51A4392AA30D8B00E46E99 /* UnsafeWallpaper.swift */; };
+		5E51A43C2AA33F5500E46E99 /* GlobalSettingsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51A43B2AA33F5500E46E99 /* GlobalSettingsService.swift */; };
+		5E615E222A7D2F9700A37EB8 /* ImportPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E615E212A7D2F9700A37EB8 /* ImportPanels.swift */; };
+		5E66A0DA2A8ADECC00EE79D6 /* TopTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0D92A8ADECC00EE79D6 /* TopTabBar.swift */; };
+		5E66A0DD2A8ADF7C00EE79D6 /* ExplorerTopBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0DC2A8ADF7C00EE79D6 /* ExplorerTopBar.swift */; };
+		5E66A0DF2A8AE3C900EE79D6 /* ContentViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0DE2A8AE3C900EE79D6 /* ContentViewModel.swift */; };
+		5E66A0E12A8BA18D00EE79D6 /* GifImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0E02A8BA18D00EE79D6 /* GifImage.swift */; };
+		5E66A0E42A8BA27600EE79D6 /* FilterResultsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0E32A8BA27600EE79D6 /* FilterResultsViewModel.swift */; };
+		5E66A0E62A8BA69B00EE79D6 /* WallpaperExplorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0E52A8BA69B00EE79D6 /* WallpaperExplorer.swift */; };
+		5E66A0E82A8BA95600EE79D6 /* WallpaperPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0E72A8BA95600EE79D6 /* WallpaperPreview.swift */; };
+		5E51FE000100000000000461 /* SceneRenderInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000460 /* SceneRenderInfoView.swift */; };
+		5E51FE000100000000000471 /* StageProfiler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000470 /* StageProfiler.swift */; };
+		5E51FE000100000000000473 /* PerformanceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000472 /* PerformanceMonitor.swift */; };
+		5E51FE000100000000000475 /* MenuBarMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000474 /* MenuBarMonitor.swift */; };
+		5E51FE000100000000000477 /* PerformanceMonitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000476 /* PerformanceMonitorView.swift */; };
+		5E51FE000100000000000479 /* FloatingMonitorWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000478 /* FloatingMonitorWindow.swift */; };
+		5E66A0EA2A8BAA5400EE79D6 /* ExplorerGlobalMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0E92A8BAA5400EE79D6 /* ExplorerGlobalMenu.swift */; };
+		5E66A0ED2A8BABAB00EE79D6 /* DisplaySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0EC2A8BABAB00EE79D6 /* DisplaySettings.swift */; };
+		5E66A0EF2A8BADC900EE79D6 /* ExplorerBottomBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E66A0EE2A8BADC900EE79D6 /* ExplorerBottomBar.swift */; };
+		5E7665262A2DC30E00E0E4B4 /* WEProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7665252A2DC30D00E0E4B4 /* WEProject.swift */; };
+		5E76652A2A2E231400E0E4B4 /* AboutUsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7665292A2E231400E0E4B4 /* AboutUsView.swift */; };
+		5E8C82032A9E15D0009E291B /* ExplorerItemMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E8C82022A9E15D0009E291B /* ExplorerItemMenu.swift */; };
+		5E98F6C72A81D8B200C12E34 /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E98F6C62A81D8B200C12E34 /* MainWindow.swift */; };
+		5E9D40442A2EC68600AB8A0C /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E9D40432A2EC68600AB8A0C /* AppDelegate.swift */; };
+		5EA310FC2A88E116001A65F4 /* SceneWallpaperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA310FB2A88E116001A65F4 /* SceneWallpaperView.swift */; };
+		5EA310FE2A88E135001A65F4 /* WebWallpaperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA310FD2A88E135001A65F4 /* WebWallpaperView.swift */; };
+		5EA969A32A7D4BA30027B963 /* FirstLaunchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA969A22A7D4BA30027B963 /* FirstLaunchView.swift */; };
+		5EAD1DB82A88DFB80067E1D2 /* VideoWallpaperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAD1DB72A88DFB80067E1D2 /* VideoWallpaperView.swift */; };
+		5EAF3F702A870DEC00F85685 /* PerformancePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAF3F6F2A870DEC00F85685 /* PerformancePage.swift */; };
+		5EAF3F722A870ED400F85685 /* GeneralPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAF3F712A870ED400F85685 /* GeneralPage.swift */; };
+		5EAF3F742A87110700F85685 /* PluginsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAF3F732A87110700F85685 /* PluginsPage.swift */; };
+		5EB4DB882A98055E000A1FEA /* ExplorerItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB4DB872A980532000A1FEA /* ExplorerItem.swift */; };
+		5EC47E7E2A2DB2E700120CCC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5EC47E7D2A2DB2E700120CCC /* Assets.xcassets */; };
+		5EC47E812A2DB2E700120CCC /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5EC47E802A2DB2E700120CCC /* Preview Assets.xcassets */; };
+		5EC47EAA2A2DB32900120CCC /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC47EA92A2DB32900120CCC /* ContentView.swift */; };
+		5EC47EAC2A2DB3E500120CCC /* WallpaperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC47EAB2A2DB3E500120CCC /* WallpaperView.swift */; };
+		5EDEBA5E2A2E2A7B003470CB /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDEBA5D2A2E2A7B003470CB /* SettingsView.swift */; };
+		5EDF1E142A93B06B006617EA /* WorkingInProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDF1E132A93B06B006617EA /* WorkingInProgress.swift */; };
+		5EDF1E162A93B4B6006617EA /* WallpaperDiscover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDF1E152A93B4B6006617EA /* WallpaperDiscover.swift */; };
+		5EF28EBF2A8986AC0013ABBE /* WallpaperViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF28EBE2A8986AC0013ABBE /* WallpaperViewModel.swift */; };
+		5EF28EC12A8990D90013ABBE /* VideoWallpaperViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF28EC02A8990D90013ABBE /* VideoWallpaperViewModel.swift */; };
+		5EFBB0BB2A2F10EA00E39BEC /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFBB0BA2A2F10EA00E39BEC /* main.swift */; };
+		5EFC591D2A81ACBC005F97E2 /* StatusBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFC591C2A81ACBC005F97E2 /* StatusBar.swift */; };
+		5EFC591F2A81ACC3005F97E2 /* MainMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFC591E2A81ACC3005F97E2 /* MainMenu.swift */; };
+		DAEE29C62A9CB52100633898 /* WebWallpaperViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAEE29C52A9CB52100633898 /* WebWallpaperViewModel.swift */; };
+		5E51FE0001000000000000A0 /* SupportedFormats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000000FA /* SupportedFormats.swift */; };
+		5E51FE0001000000000000A1 /* Geometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000000FB /* Geometry.swift */; };
+		5E51FE0001000000000000A2 /* ImageCandidateResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000000FC /* ImageCandidateResolver.swift */; };
+		5E51FE0001000000000000A3 /* WallpaperImportError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000000FD /* WallpaperImportError.swift */; };
+		5E51FE0001000000000000A4 /* WallpaperImportError+WPImportError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000000FE /* WallpaperImportError+WPImportError.swift */; };
+		5E51FE0001000000000000A5 /* ScalingMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000000FF /* ScalingMode.swift */; };
+		5E51FE0001000000000000A6 /* ImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000100 /* ImageLoader.swift */; };
+		5E51FE0001000000000000A7 /* ImageWallpaperViewModelCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000101 /* ImageWallpaperViewModelCore.swift */; };
+		5E51FE0001000000000000A8 /* ImageWallpaperViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000102 /* ImageWallpaperViewModel.swift */; };
+		5E51FE0001000000000000A9 /* ImageWallpaperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000103 /* ImageWallpaperView.swift */; };
+		5E51FE0001000000000000AA /* WallpaperRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000104 /* WallpaperRouting.swift */; };
+		5E51FE0001000000000000AB /* LooseImageWallpaperSynthesis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000105 /* LooseImageWallpaperSynthesis.swift */; };
+		5E51FE0001000000000000AC /* ImportImagePanelConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000106 /* ImportImagePanelConfiguration.swift */; };
+		5E51FE0001000000000000AD /* WallpaperLaunchRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000107 /* WallpaperLaunchRecovery.swift */; };
+		5E51FE0001000000000000AE /* GSPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000108 /* GSPlayback.swift */; };
+		5E51FE0001000000000000AF /* PowerControlSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000109 /* PowerControlSettings.swift */; };
+		5E51FE0001000000000000B0 /* PerformancePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010A /* PerformancePolicy.swift */; };
+		5E51FE0001000000000000B1 /* PowerControlBindings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010B /* PowerControlBindings.swift */; };
+		5E51FE0001000000000000B2 /* PowerControlDispatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010C /* PowerControlDispatcher.swift */; };
+		5E51FE000100000000000494 /* SystemSignalMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000493 /* SystemSignalMonitor.swift */; };
+		5E51FE0001000000000000B3 /* WallpaperLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010D /* WallpaperLibrary.swift */; };
+		5E51FE0001000000000000B4 /* CycleMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010E /* CycleMode.swift */; };
+		5E51FE0001000000000000B5 /* PauseOnFocusLostOverride.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010F /* PauseOnFocusLostOverride.swift */; };
+		5E51FE0001000000000000B6 /* PausePriority.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000110 /* PausePriority.swift */; };
+		5E51FE0001000000000000B7 /* ManualOverrideBehavior.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000111 /* ManualOverrideBehavior.swift */; };
+		5E51FE0001000000000000B8 /* AdvancedPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000112 /* AdvancedPreferences.swift */; };
+		5E51FE0001000000000000B9 /* PlaylistEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000113 /* PlaylistEntry.swift */; };
+		5E51FE0001000000000000BA /* Playlist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000114 /* Playlist.swift */; };
+		5E51FE0001000000000000BB /* PlaylistLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000115 /* PlaylistLibrary.swift */; };
+		5E51FE0001000000000000BC /* PlaylistSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000116 /* PlaylistSelection.swift */; };
+		5E51FE0001000000000000BD /* PlaylistPowerSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000117 /* PlaylistPowerSignal.swift */; };
+		5E51FE0001000000000000BE /* PlaylistPauseResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000118 /* PlaylistPauseResolution.swift */; };
+		5E51FE0001000000000000BF /* PlaylistTimerArithmetic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000119 /* PlaylistTimerArithmetic.swift */; };
+		5E51FE0001000000000000C0 /* PlaylistLibraryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000011A /* PlaylistLibraryViewModel.swift */; };
+		5E51FE0001000000000000C1 /* PlaylistScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000011B /* PlaylistScheduler.swift */; };
+		5E51FE0001000000000000C2 /* PlaylistManagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000011C /* PlaylistManagerView.swift */; };
+		5E51FE0001000000000000C3 /* WEContentReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000130 /* WEContentReader.swift */; };
+		5E51FE0001000000000000C4 /* WEPackageError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000131 /* WEPackageError.swift */; };
+		5E51FE0001000000000000C5 /* WEPackageReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000132 /* WEPackageReader.swift */; };
+		5E51FE0001000000000000C6 /* WEFolderReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000133 /* WEFolderReader.swift */; };
+		5E51FE0001000000000000C7 /* WEContentReaderFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000134 /* WEContentReaderFactory.swift */; };
+		5E51FE0001000000000000C8 /* WETextureFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000138 /* WETextureFormat.swift */; };
+		5E51FE0001000000000000C9 /* WETextureError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000139 /* WETextureError.swift */; };
+		5E51FE0001000000000000CA /* WETextureDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000013A /* WETextureDecoder.swift */; };
+		5E51FE0001000000000000CB /* WEVectorParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000013B /* WEVectorParser.swift */; };
+		5E51FE0001000000000000CC /* WESceneSettingValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000013C /* WESceneSettingValue.swift */; };
+		5E51FE0001000000000000CD /* WEScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000013D /* WEScene.swift */; };
+		5E51FE0001000000000000CE /* WESceneObject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000013E /* WESceneObject.swift */; };
+		5E51FE0001000000000002B0 /* SceneObjectParentResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000410 /* SceneObjectParentResolver.swift */; };
+		5E51FE0001000000000000CF /* WEModelDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000013F /* WEModelDocument.swift */; };
+		5E51FE0001000000000002B1 /* WEPuppetStaticMeshParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000411 /* WEPuppetStaticMeshParser.swift */; };
+		5E51FE0001000000000000D0 /* WEMaterialDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000140 /* WEMaterialDocument.swift */; };
+		5E51FE0001000000000000D1 /* WEEffectDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000141 /* WEEffectDocument.swift */; };
+		5E51FE0001000000000000D2 /* AssetResolverError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000143 /* AssetResolverError.swift */; };
+		5E51FE0001000000000000D3 /* AssetResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000144 /* AssetResolver.swift */; };
+		5E51FE0001000000000000D4 /* WPEShaderPreprocessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000145 /* WPEShaderPreprocessor.swift */; };
+		5E51FE0001000000000000D5 /* ShaderTranspileError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000147 /* ShaderTranspileError.swift */; };
+		5E51FE0001000000000000D6 /* ShaderTranspiler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000148 /* ShaderTranspiler.swift */; };
+		5E51FE000100000000000500 /* WEShaderVaryingLinker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000501 /* WEShaderVaryingLinker.swift */; };
+		5E51FE0001000000000000D7 /* WETextureBytesPerRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000149 /* WETextureBytesPerRow.swift */; };
+		5E51FE0001000000000000D8 /* WETextureUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000014A /* WETextureUploader.swift */; };
+		5E51FE0001000000000002D0 /* WEBC3Decoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000420 /* WEBC3Decoder.swift */; };
+		5E51FE0001000000000000D9 /* WELoadedScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000014B /* WELoadedScene.swift */; };
+		5E51FE0001000000000000DA /* WELoadedObject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000014C /* WELoadedObject.swift */; };
+		5E51FE0001000000000000DB /* SceneRendererError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000014D /* SceneRendererError.swift */; };
+		5E51FE0001000000000000DC /* SceneLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000014E /* SceneLoader.swift */; };
+		5E51FE0001000000000000DD /* SceneRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000014F /* SceneRenderer.swift */; };
+		5E51FE0001000000000000DE /* SceneWallpaperViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000150 /* SceneWallpaperViewModel.swift */; };
+		5E51FE0001000000000000DF /* WEShaderMetadataParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000151 /* WEShaderMetadataParser.swift */; };
+		5E51FE0001000000000000E0 /* WEBlendMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000152 /* WEBlendMode.swift */; };
+		5E51FE0001000000000000E1 /* WECullMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000153 /* WECullMode.swift */; };
+		5E51FE0001000000000000E2 /* WEDepthTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000154 /* WEDepthTest.swift */; };
+		5E51FE000100000000000502 /* WERenderCompatibilityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000503 /* WERenderCompatibilityPolicy.swift */; };
+		5E51FE0001000000000000E3 /* WETextureResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000156 /* WETextureResolution.swift */; };
+		5E51FE0001000000000000E4 /* WESceneTime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000157 /* WESceneTime.swift */; };
+		5E51FE0001000000000000E5 /* WEComboResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000158 /* WEComboResolver.swift */; };
+		5E51FE0001000000000000E6 /* WESamplerPool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000159 /* WESamplerPool.swift */; };
+		5E51FE0001000000000000E7 /* WETextureSlotResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000015A /* WETextureSlotResolver.swift */; };
+		5E51FE0001000000000000E8 /* WEUniformBufferLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000015B /* WEUniformBufferLayout.swift */; };
+		5E51FE0001000000000000E9 /* WEUniformBufferBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000015C /* WEUniformBufferBuilder.swift */; };
+		5E51FE0001000000000000EA /* WERenderContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000015D /* WERenderContext.swift */; };
+		5E51FE0001000000000000EB /* WEFBOProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000015E /* WEFBOProvider.swift */; };
+		5E51FE0001000000000000EC /* WESceneLoadStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000015F /* WESceneLoadStatistics.swift */; };
+		5E51FE0001000000000000ED /* WEUniformBinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000160 /* WEUniformBinder.swift */; };
+		5E51FE00010000000000017A /* WEMouseTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000179 /* WEMouseTracker.swift */; };
+		5E51FE0001000000000000EE /* WEPropertyParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000161 /* WEPropertyParser.swift */; };
+		5E51FE0001000000000002A0 /* HTMLStripper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000400 /* HTMLStripper.swift */; };
+		5E51FE0001000000000002A1 /* ConditionEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000401 /* ConditionEvaluator.swift */; };
+		5E51FE0001000000000002A2 /* ConditionEvaluator+Chained.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000402 /* ConditionEvaluator+Chained.swift */; };
+		5E51FE0001000000000000EF /* WEPropertyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000163 /* WEPropertyStore.swift */; };
+		5E51FE0001000000000000F0 /* WEPropertyValueConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000164 /* WEPropertyValueConversion.swift */; };
+		5E51FE0001000000000000F1 /* WallpaperPropertiesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000165 /* WallpaperPropertiesViewModel.swift */; };
+		5E51FE0001000000000000F2 /* WallpaperPropertiesPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000166 /* WallpaperPropertiesPanel.swift */; };
+		5E51FE0001000000000000F3 /* WEParticleDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000167 /* WEParticleDocument.swift */; };
+		5E51FE0001000000000000F4 /* WEParticleEmitterParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000169 /* WEParticleEmitterParser.swift */; };
+		5E51FE0001000000000000F5 /* WEParticleInitializerParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000016A /* WEParticleInitializerParser.swift */; };
+		5E51FE0001000000000000F6 /* WEParticleOperatorParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000016B /* WEParticleOperatorParser.swift */; };
+		5E51FE0001000000000000F7 /* WESpritesheetMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000016C /* WESpritesheetMetadata.swift */; };
+		5E51FE0001000000000000F8 /* WEParticleSimulator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000016D /* WEParticleSimulator.swift */; };
+		5E51FE0001000000000000F9 /* WEParticleVertexEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000016E /* WEParticleVertexEncoder.swift */; };
+		5E51FE000100000000000171 /* WELoadedParticleSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000016F /* WELoadedParticleSystem.swift */; };
+		5E51FE000100000000000172 /* SceneLoader+Particles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000170 /* SceneLoader+Particles.swift */; };
+		5E51FE000100000000000174 /* SceneRenderer+Particles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000173 /* SceneRenderer+Particles.swift */; };
+		5E51FE0001000000000004F0 /* WEParticleChildDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000004F1 /* WEParticleChildDocument.swift */; };
+		5E51FE0001000000000004F2 /* WEEventFollowLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000004F3 /* WEEventFollowLink.swift */; };
+		5E51FE000100000000000176 /* WEParticlePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000175 /* WEParticlePipeline.swift */; };
+		5E51FE0001000000000004E0 /* WERefractSnapshotProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000004E1 /* WERefractSnapshotProvider.swift */; };
+		5E51FE000100000000000177 /* WESimplexNoise.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000178 /* WESimplexNoise.swift */; };
+		5E51FE0001000000000002E0 /* SceneLoader+Text.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000430 /* SceneLoader+Text.swift */; };
+		5E51FE000100000000000441 /* ScriptTransformer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000444 /* ScriptTransformer.swift */; };
+		5E51FE000100000000000442 /* ScriptEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000445 /* ScriptEngine.swift */; };
+		5E51FE0001000000000004F4 /* ScriptStdlib.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE0001000000000004F5 /* ScriptStdlib.swift */; };
+		5E51FE000100000000000451 /* SceneQualityConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000450 /* SceneQualityConfig.swift */; };
+		5E51FE000100000000000443 /* ScriptedTextState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000446 /* ScriptedTextState.swift */; };
+		5E51FE000100000000000484 /* SoundObjectDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000480 /* SoundObjectDescriptor.swift */; };
+		5E51FE000100000000000485 /* SceneAudioStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000481 /* SceneAudioStream.swift */; };
+		5E51FE000100000000000486 /* SceneAudioManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000482 /* SceneAudioManager.swift */; };
+		5E51FE000100000000000489 /* WEAudioSpectrumData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000487 /* WEAudioSpectrumData.swift */; };
+		5E51FE000100000000000490 /* WEAudioSpectrumComputation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000488 /* WEAudioSpectrumComputation.swift */; };
+		5E51FE000100000000000491 /* WEAudioSpectrumProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000492 /* WEAudioSpectrumProvider.swift */; };
+		5E51FE000100000000000521 /* WECoreAudioTapCaptureBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000520 /* WECoreAudioTapCaptureBackend.swift */; };
+		5E51FE000100000000000531 /* SceneFrameWorkloadDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000530 /* SceneFrameWorkloadDiagnostics.swift */; };
+		5E51FE000100000000000541 /* WEVideoColorConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000540 /* WEVideoColorConversion.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		5E1670732A88EBEF00D1B199 /* change-signing-certificate.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "change-signing-certificate.png"; sourceTree = "<group>"; };
+		5E1670742A88ED8400D1B199 /* import-menu.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "import-menu.png"; sourceTree = "<group>"; };
+		5E1670752A88EDF000D1B199 /* import-panel.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "import-panel.png"; sourceTree = "<group>"; };
+		5E2F1E882A57DF2D0081D69D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		5E32ABFD2A4D595D00A0EEEC /* FilterResults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterResults.swift; sourceTree = "<group>"; };
+		5E51A4392AA30D8B00E46E99 /* UnsafeWallpaper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsafeWallpaper.swift; sourceTree = "<group>"; };
+		5E51A43B2AA33F5500E46E99 /* GlobalSettingsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalSettingsService.swift; sourceTree = "<group>"; };
+		5E5460C62A83026D00655D85 /* wallpaper-with-windows.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wallpaper-with-windows.png"; sourceTree = "<group>"; };
+		5E5460C72A83027400655D85 /* wallpaper.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = wallpaper.png; sourceTree = "<group>"; };
+		5E6091F12A83E85D00D4C36C /* AUTHORS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = AUTHORS.md; sourceTree = "<group>"; };
+		5E615E212A7D2F9700A37EB8 /* ImportPanels.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ImportPanels.swift; sourceTree = "<group>"; };
+		5E66A0D92A8ADECC00EE79D6 /* TopTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopTabBar.swift; sourceTree = "<group>"; };
+		5E66A0DC2A8ADF7C00EE79D6 /* ExplorerTopBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorerTopBar.swift; sourceTree = "<group>"; };
+		5E66A0DE2A8AE3C900EE79D6 /* ContentViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentViewModel.swift; sourceTree = "<group>"; };
+		5E66A0E02A8BA18D00EE79D6 /* GifImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GifImage.swift; sourceTree = "<group>"; };
+		5E66A0E32A8BA27600EE79D6 /* FilterResultsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterResultsViewModel.swift; sourceTree = "<group>"; };
+		5E66A0E52A8BA69B00EE79D6 /* WallpaperExplorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperExplorer.swift; sourceTree = "<group>"; };
+		5E66A0E72A8BA95600EE79D6 /* WallpaperPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperPreview.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000460 /* SceneRenderInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SceneRenderInfoView.swift"; sourceTree = "<group>"; };
+		5E51FE000100000000000470 /* StageProfiler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageProfiler.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000472 /* PerformanceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceMonitor.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000474 /* MenuBarMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarMonitor.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000476 /* PerformanceMonitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceMonitorView.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000478 /* FloatingMonitorWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingMonitorWindow.swift; sourceTree = "<group>"; };
+		5E66A0E92A8BAA5400EE79D6 /* ExplorerGlobalMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorerGlobalMenu.swift; sourceTree = "<group>"; };
+		5E66A0EC2A8BABAB00EE79D6 /* DisplaySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplaySettings.swift; sourceTree = "<group>"; };
+		5E66A0EE2A8BADC900EE79D6 /* ExplorerBottomBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorerBottomBar.swift; sourceTree = "<group>"; };
+		5E7665252A2DC30D00E0E4B4 /* WEProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEProject.swift; sourceTree = "<group>"; };
+		5E7665292A2E231400E0E4B4 /* AboutUsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutUsView.swift; sourceTree = "<group>"; };
+		5E8C82022A9E15D0009E291B /* ExplorerItemMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorerItemMenu.swift; sourceTree = "<group>"; };
+		5E98F6C62A81D8B200C12E34 /* MainWindow.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
+		5E9D40432A2EC68600AB8A0C /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		5EA310FB2A88E116001A65F4 /* SceneWallpaperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneWallpaperView.swift; sourceTree = "<group>"; };
+		5EA310FD2A88E135001A65F4 /* WebWallpaperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebWallpaperView.swift; sourceTree = "<group>"; };
+		5EA969A22A7D4BA30027B963 /* FirstLaunchView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FirstLaunchView.swift; sourceTree = "<group>"; };
+		5EAD1DB72A88DFB80067E1D2 /* VideoWallpaperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoWallpaperView.swift; sourceTree = "<group>"; };
+		5EAF3F6F2A870DEC00F85685 /* PerformancePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformancePage.swift; sourceTree = "<group>"; };
+		5EAF3F712A870ED400F85685 /* GeneralPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneralPage.swift; sourceTree = "<group>"; };
+		5EAF3F732A87110700F85685 /* PluginsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsPage.swift; sourceTree = "<group>"; };
+		5EB4DB872A980532000A1FEA /* ExplorerItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorerItem.swift; sourceTree = "<group>"; };
+		5EC47E762A2DB2E600120CCC /* Wallpaper Engine for macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Wallpaper Engine for macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5EC47E7D2A2DB2E700120CCC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5EC47E802A2DB2E700120CCC /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
+		5EC47E872A2DB2E700120CCC /* Wallpaper_Engine_for_macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Wallpaper_Engine_for_macOS.entitlements; sourceTree = "<group>"; };
+		5EC47EA92A2DB32900120CCC /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		5EC47EAB2A2DB3E500120CCC /* WallpaperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperView.swift; sourceTree = "<group>"; };
+		5EDEBA5D2A2E2A7B003470CB /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		5EDF1E132A93B06B006617EA /* WorkingInProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkingInProgress.swift; sourceTree = "<group>"; };
+		5EDF1E152A93B4B6006617EA /* WallpaperDiscover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperDiscover.swift; sourceTree = "<group>"; };
+		5EF28EBE2A8986AC0013ABBE /* WallpaperViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperViewModel.swift; sourceTree = "<group>"; };
+		5EF28EC02A8990D90013ABBE /* VideoWallpaperViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoWallpaperViewModel.swift; sourceTree = "<group>"; };
+		5EF4C24A2A4C9871009831E5 /* CNAME */ = {isa = PBXFileReference; lastKnownFileType = text; path = CNAME; sourceTree = "<group>"; };
+		5EF4C24B2A4C9872009831E5 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
+		5EF4C24C2A4C98FA009831E5 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		5EFBB0BA2A2F10EA00E39BEC /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		5EFC591C2A81ACBC005F97E2 /* StatusBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBar.swift; sourceTree = "<group>"; };
+		5EFC591E2A81ACC3005F97E2 /* MainMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainMenu.swift; sourceTree = "<group>"; };
+		B4AD1D0F2AA24E8200471AC8 /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
+		DAEE29C52A9CB52100633898 /* WebWallpaperViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebWallpaperViewModel.swift; sourceTree = "<group>"; };
+		5E51FE0001000000000000FA /* SupportedFormats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedFormats.swift; sourceTree = "<group>"; };
+		5E51FE0001000000000000FB /* Geometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Geometry.swift; sourceTree = "<group>"; };
+		5E51FE0001000000000000FC /* ImageCandidateResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCandidateResolver.swift; sourceTree = "<group>"; };
+		5E51FE0001000000000000FD /* WallpaperImportError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperImportError.swift; sourceTree = "<group>"; };
+		5E51FE0001000000000000FE /* WallpaperImportError+WPImportError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WallpaperImportError+WPImportError.swift"; sourceTree = "<group>"; };
+		5E51FE0001000000000000FF /* ScalingMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScalingMode.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000100 /* ImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageLoader.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000101 /* ImageWallpaperViewModelCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageWallpaperViewModelCore.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000102 /* ImageWallpaperViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageWallpaperViewModel.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000103 /* ImageWallpaperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageWallpaperView.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000104 /* WallpaperRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperRouting.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000105 /* LooseImageWallpaperSynthesis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LooseImageWallpaperSynthesis.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000106 /* ImportImagePanelConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportImagePanelConfiguration.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000107 /* WallpaperLaunchRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperLaunchRecovery.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000108 /* GSPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GSPlayback.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000109 /* PowerControlSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerControlSettings.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000010A /* PerformancePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformancePolicy.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000010B /* PowerControlBindings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerControlBindings.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000010C /* PowerControlDispatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerControlDispatcher.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000493 /* SystemSignalMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemSignalMonitor.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000010D /* WallpaperLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperLibrary.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000010E /* CycleMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleMode.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000010F /* PauseOnFocusLostOverride.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PauseOnFocusLostOverride.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000110 /* PausePriority.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PausePriority.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000111 /* ManualOverrideBehavior.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualOverrideBehavior.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000112 /* AdvancedPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedPreferences.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000113 /* PlaylistEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistEntry.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000114 /* Playlist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playlist.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000115 /* PlaylistLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistLibrary.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000116 /* PlaylistSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistSelection.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000117 /* PlaylistPowerSignal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistPowerSignal.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000118 /* PlaylistPauseResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistPauseResolution.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000119 /* PlaylistTimerArithmetic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistTimerArithmetic.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000011A /* PlaylistLibraryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistLibraryViewModel.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000011B /* PlaylistScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistScheduler.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000011C /* PlaylistManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistManagerView.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000130 /* WEContentReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEContentReader.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000131 /* WEPackageError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEPackageError.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000132 /* WEPackageReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEPackageReader.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000133 /* WEFolderReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEFolderReader.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000134 /* WEContentReaderFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEContentReaderFactory.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000138 /* WETextureFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WETextureFormat.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000139 /* WETextureError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WETextureError.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000013A /* WETextureDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WETextureDecoder.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000013B /* WEVectorParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEVectorParser.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000013C /* WESceneSettingValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WESceneSettingValue.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000013D /* WEScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEScene.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000013E /* WESceneObject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WESceneObject.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000410 /* SceneObjectParentResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneObjectParentResolver.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000013F /* WEModelDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEModelDocument.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000411 /* WEPuppetStaticMeshParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEPuppetStaticMeshParser.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000140 /* WEMaterialDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEMaterialDocument.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000141 /* WEEffectDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEEffectDocument.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000143 /* AssetResolverError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetResolverError.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000144 /* AssetResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetResolver.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000145 /* WPEShaderPreprocessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WPEShaderPreprocessor.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000147 /* ShaderTranspileError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShaderTranspileError.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000148 /* ShaderTranspiler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShaderTranspiler.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000501 /* WEShaderVaryingLinker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEShaderVaryingLinker.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000149 /* WETextureBytesPerRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WETextureBytesPerRow.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000014A /* WETextureUploader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WETextureUploader.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000420 /* WEBC3Decoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEBC3Decoder.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000014B /* WELoadedScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WELoadedScene.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000014C /* WELoadedObject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WELoadedObject.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000014D /* SceneRendererError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneRendererError.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000014E /* SceneLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneLoader.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000014F /* SceneRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneRenderer.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000150 /* SceneWallpaperViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneWallpaperViewModel.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000151 /* WEShaderMetadataParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEShaderMetadataParser.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000152 /* WEBlendMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEBlendMode.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000153 /* WECullMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WECullMode.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000154 /* WEDepthTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEDepthTest.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000503 /* WERenderCompatibilityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WERenderCompatibilityPolicy.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000156 /* WETextureResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WETextureResolution.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000157 /* WESceneTime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WESceneTime.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000158 /* WEComboResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEComboResolver.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000159 /* WESamplerPool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WESamplerPool.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000015A /* WETextureSlotResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WETextureSlotResolver.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000015B /* WEUniformBufferLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEUniformBufferLayout.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000015C /* WEUniformBufferBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEUniformBufferBuilder.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000015D /* WERenderContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WERenderContext.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000015E /* WEFBOProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEFBOProvider.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000015F /* WESceneLoadStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WESceneLoadStatistics.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000160 /* WEUniformBinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEUniformBinder.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000179 /* WEMouseTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEMouseTracker.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000161 /* WEPropertyParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEPropertyParser.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000400 /* HTMLStripper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLStripper.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000401 /* ConditionEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConditionEvaluator.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000402 /* ConditionEvaluator+Chained.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConditionEvaluator+Chained.swift"; sourceTree = "<group>"; };
+		5E51FE000100000000000163 /* WEPropertyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEPropertyStore.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000164 /* WEPropertyValueConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEPropertyValueConversion.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000165 /* WallpaperPropertiesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperPropertiesViewModel.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000166 /* WallpaperPropertiesPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperPropertiesPanel.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000167 /* WEParticleDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEParticleDocument.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000169 /* WEParticleEmitterParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEParticleEmitterParser.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000016A /* WEParticleInitializerParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEParticleInitializerParser.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000016B /* WEParticleOperatorParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEParticleOperatorParser.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000016C /* WESpritesheetMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WESpritesheetMetadata.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000016D /* WEParticleSimulator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEParticleSimulator.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000016E /* WEParticleVertexEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEParticleVertexEncoder.swift; sourceTree = "<group>"; };
+		5E51FE00010000000000016F /* WELoadedParticleSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WELoadedParticleSystem.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000170 /* SceneLoader+Particles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SceneLoader+Particles.swift"; sourceTree = "<group>"; };
+		5E51FE000100000000000173 /* SceneRenderer+Particles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SceneRenderer+Particles.swift"; sourceTree = "<group>"; };
+		5E51FE0001000000000004F1 /* WEParticleChildDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEParticleChildDocument.swift; sourceTree = "<group>"; };
+		5E51FE0001000000000004F3 /* WEEventFollowLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEEventFollowLink.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000175 /* WEParticlePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEParticlePipeline.swift; sourceTree = "<group>"; };
+		5E51FE0001000000000004E1 /* WERefractSnapshotProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WERefractSnapshotProvider.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000178 /* WESimplexNoise.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WESimplexNoise.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000430 /* SceneLoader+Text.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SceneLoader+Text.swift"; sourceTree = "<group>"; };
+		5E51FE000100000000000444 /* ScriptTransformer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptTransformer.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000445 /* ScriptEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptEngine.swift; sourceTree = "<group>"; };
+		5E51FE0001000000000004F5 /* ScriptStdlib.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptStdlib.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000450 /* SceneQualityConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneQualityConfig.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000446 /* ScriptedTextState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptedTextState.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000480 /* SoundObjectDescriptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundObjectDescriptor.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000481 /* SceneAudioStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneAudioStream.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000482 /* SceneAudioManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneAudioManager.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000487 /* WEAudioSpectrumData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEAudioSpectrumData.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000488 /* WEAudioSpectrumComputation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEAudioSpectrumComputation.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000492 /* WEAudioSpectrumProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEAudioSpectrumProvider.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000520 /* WECoreAudioTapCaptureBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WECoreAudioTapCaptureBackend.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000530 /* SceneFrameWorkloadDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneFrameWorkloadDiagnostics.swift; sourceTree = "<group>"; };
+		5E51FE000100000000000540 /* WEVideoColorConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WEVideoColorConversion.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5EC47E732A2DB2E600120CCC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5E51A4382AA30D6A00E46E99 /* Alerts */ = {
+			isa = PBXGroup;
+			children = (
+				5E66A0EC2A8BABAB00EE79D6 /* DisplaySettings.swift */,
+				5E51A4392AA30D8B00E46E99 /* UnsafeWallpaper.swift */,
+			);
+			path = Alerts;
+			sourceTree = "<group>";
+		};
+		5E66A0DB2A8ADED400EE79D6 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				5E51A4382AA30D6A00E46E99 /* Alerts */,
+				5E66A0EB2A8BAA6500EE79D6 /* ContextMenus */,
+				5E66A0D92A8ADECC00EE79D6 /* TopTabBar.swift */,
+				5E66A0E52A8BA69B00EE79D6 /* WallpaperExplorer.swift */,
+				5EDF1E152A93B4B6006617EA /* WallpaperDiscover.swift */,
+				5E66A0E72A8BA95600EE79D6 /* WallpaperPreview.swift */,
+				5E51FE000100000000000460 /* SceneRenderInfoView.swift */,
+				5E66A0DC2A8ADF7C00EE79D6 /* ExplorerTopBar.swift */,
+				5EB4DB872A980532000A1FEA /* ExplorerItem.swift */,
+				5E66A0E02A8BA18D00EE79D6 /* GifImage.swift */,
+				5E32ABFD2A4D595D00A0EEEC /* FilterResults.swift */,
+				5E66A0EE2A8BADC900EE79D6 /* ExplorerBottomBar.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		5E66A0E22A8BA23800EE79D6 /* ViewModels */ = {
+			isa = PBXGroup;
+			children = (
+				5E66A0DE2A8AE3C900EE79D6 /* ContentViewModel.swift */,
+				5E66A0E32A8BA27600EE79D6 /* FilterResultsViewModel.swift */,
+			);
+			path = ViewModels;
+			sourceTree = "<group>";
+		};
+		5E66A0EB2A8BAA6500EE79D6 /* ContextMenus */ = {
+			isa = PBXGroup;
+			children = (
+				5E66A0E92A8BAA5400EE79D6 /* ExplorerGlobalMenu.swift */,
+				5E8C82022A9E15D0009E291B /* ExplorerItemMenu.swift */,
+			);
+			path = ContextMenus;
+			sourceTree = "<group>";
+		};
+		5E98F6C82A826E2700C12E34 /* ContentView */ = {
+			isa = PBXGroup;
+			children = (
+				5E98F6C62A81D8B200C12E34 /* MainWindow.swift */,
+				5EC47EA92A2DB32900120CCC /* ContentView.swift */,
+				5EA969A22A7D4BA30027B963 /* FirstLaunchView.swift */,
+				5E615E212A7D2F9700A37EB8 /* ImportPanels.swift */,
+				5E66A0DB2A8ADED400EE79D6 /* Components */,
+				5E66A0E22A8BA23800EE79D6 /* ViewModels */,
+				5E51FE00010000000000011D /* Playlist */,
+			);
+			path = ContentView;
+			sourceTree = "<group>";
+		};
+		5E51FE00010000000000011D /* Playlist */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE00010000000000011C /* PlaylistManagerView.swift */,
+			);
+			path = Playlist;
+			sourceTree = "<group>";
+		};
+		5E98F6C92A826E5300C12E34 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				5E7665252A2DC30D00E0E4B4 /* WEProject.swift */,
+				5EF28EBE2A8986AC0013ABBE /* WallpaperViewModel.swift */,
+				5EF28EC02A8990D90013ABBE /* VideoWallpaperViewModel.swift */,
+				DAEE29C52A9CB52100633898 /* WebWallpaperViewModel.swift */,
+				5E51A43B2AA33F5500E46E99 /* GlobalSettingsService.swift */,
+				5E51FE0001000000000000FA /* SupportedFormats.swift */,
+				5E51FE0001000000000000FB /* Geometry.swift */,
+				5E51FE0001000000000000FC /* ImageCandidateResolver.swift */,
+				5E51FE0001000000000000FD /* WallpaperImportError.swift */,
+				5E51FE0001000000000000FE /* WallpaperImportError+WPImportError.swift */,
+				5E51FE0001000000000000FF /* ScalingMode.swift */,
+				5E51FE000100000000000100 /* ImageLoader.swift */,
+				5E51FE000100000000000101 /* ImageWallpaperViewModelCore.swift */,
+				5E51FE000100000000000102 /* ImageWallpaperViewModel.swift */,
+				5E51FE000100000000000104 /* WallpaperRouting.swift */,
+				5E51FE000100000000000105 /* LooseImageWallpaperSynthesis.swift */,
+				5E51FE000100000000000106 /* ImportImagePanelConfiguration.swift */,
+				5E51FE000100000000000107 /* WallpaperLaunchRecovery.swift */,
+				5E51FE000100000000000108 /* GSPlayback.swift */,
+				5E51FE000100000000000109 /* PowerControlSettings.swift */,
+				5E51FE00010000000000010A /* PerformancePolicy.swift */,
+				5E51FE00010000000000010B /* PowerControlBindings.swift */,
+				5E51FE00010000000000010C /* PowerControlDispatcher.swift */,
+				5E51FE000100000000000493 /* SystemSignalMonitor.swift */,
+				5E51FE00010000000000010D /* WallpaperLibrary.swift */,
+				5E51FE00010000000000010E /* CycleMode.swift */,
+				5E51FE00010000000000010F /* PauseOnFocusLostOverride.swift */,
+				5E51FE000100000000000110 /* PausePriority.swift */,
+				5E51FE000100000000000111 /* ManualOverrideBehavior.swift */,
+				5E51FE000100000000000112 /* AdvancedPreferences.swift */,
+				5E51FE000100000000000113 /* PlaylistEntry.swift */,
+				5E51FE000100000000000114 /* Playlist.swift */,
+				5E51FE000100000000000115 /* PlaylistLibrary.swift */,
+				5E51FE000100000000000116 /* PlaylistSelection.swift */,
+				5E51FE000100000000000117 /* PlaylistPowerSignal.swift */,
+				5E51FE000100000000000118 /* PlaylistPauseResolution.swift */,
+				5E51FE000100000000000119 /* PlaylistTimerArithmetic.swift */,
+				5E51FE00010000000000011A /* PlaylistLibraryViewModel.swift */,
+				5E51FE00010000000000011B /* PlaylistScheduler.swift */,
+				5E51FE000100000000000150 /* SceneWallpaperViewModel.swift */,
+				5E51FE000100000000000135 /* Scene */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000135 /* Scene */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE000100000000000136 /* Package */,
+				5E51FE000100000000000137 /* Texture */,
+				5E51FE000100000000000142 /* Model */,
+				5E51FE000100000000000146 /* Shader */,
+				5E51FE000100000000000447 /* Script */,
+				5E51FE000100000000000483 /* Audio */,
+				5E51FE000100000000000143 /* AssetResolverError.swift */,
+				5E51FE000100000000000144 /* AssetResolver.swift */,
+				5E51FE00010000000000014B /* WELoadedScene.swift */,
+				5E51FE00010000000000014C /* WELoadedObject.swift */,
+				5E51FE00010000000000014D /* SceneRendererError.swift */,
+				5E51FE00010000000000014E /* SceneLoader.swift */,
+				5E51FE000100000000000430 /* SceneLoader+Text.swift */,
+				5E51FE00010000000000014F /* SceneRenderer.swift */,
+				5E51FE000100000000000530 /* SceneFrameWorkloadDiagnostics.swift */,
+				5E51FE000100000000000450 /* SceneQualityConfig.swift */,
+				5E51FE000100000000000470 /* StageProfiler.swift */,
+				5E51FE000100000000000472 /* PerformanceMonitor.swift */,
+				5E51FE000100000000000474 /* MenuBarMonitor.swift */,
+				5E51FE000100000000000478 /* FloatingMonitorWindow.swift */,
+				5E51FE000100000000000155 /* Render */,
+				5E51FE000100000000000162 /* Properties */,
+				5E51FE000100000000000168 /* Particles */,
+			);
+			path = Scene;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000136 /* Package */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE000100000000000130 /* WEContentReader.swift */,
+				5E51FE000100000000000131 /* WEPackageError.swift */,
+				5E51FE000100000000000132 /* WEPackageReader.swift */,
+				5E51FE000100000000000133 /* WEFolderReader.swift */,
+				5E51FE000100000000000134 /* WEContentReaderFactory.swift */,
+			);
+			path = Package;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000137 /* Texture */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE000100000000000138 /* WETextureFormat.swift */,
+				5E51FE000100000000000139 /* WETextureError.swift */,
+				5E51FE00010000000000013A /* WETextureDecoder.swift */,
+				5E51FE000100000000000149 /* WETextureBytesPerRow.swift */,
+				5E51FE00010000000000014A /* WETextureUploader.swift */,
+				5E51FE000100000000000540 /* WEVideoColorConversion.swift */,
+				5E51FE000100000000000420 /* WEBC3Decoder.swift */,
+			);
+			path = Texture;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000142 /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE00010000000000013B /* WEVectorParser.swift */,
+				5E51FE00010000000000013C /* WESceneSettingValue.swift */,
+				5E51FE00010000000000013D /* WEScene.swift */,
+				5E51FE00010000000000013E /* WESceneObject.swift */,
+				5E51FE000100000000000410 /* SceneObjectParentResolver.swift */,
+				5E51FE00010000000000013F /* WEModelDocument.swift */,
+				5E51FE000100000000000411 /* WEPuppetStaticMeshParser.swift */,
+				5E51FE000100000000000140 /* WEMaterialDocument.swift */,
+				5E51FE000100000000000141 /* WEEffectDocument.swift */,
+			);
+			path = Model;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000146 /* Shader */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE000100000000000145 /* WPEShaderPreprocessor.swift */,
+				5E51FE000100000000000147 /* ShaderTranspileError.swift */,
+				5E51FE000100000000000148 /* ShaderTranspiler.swift */,
+				5E51FE000100000000000501 /* WEShaderVaryingLinker.swift */,
+				5E51FE000100000000000151 /* WEShaderMetadataParser.swift */,
+				5E51FE000100000000000158 /* WEComboResolver.swift */,
+			);
+			path = Shader;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000155 /* Render */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE000100000000000152 /* WEBlendMode.swift */,
+				5E51FE000100000000000153 /* WECullMode.swift */,
+				5E51FE000100000000000154 /* WEDepthTest.swift */,
+				5E51FE000100000000000503 /* WERenderCompatibilityPolicy.swift */,
+				5E51FE000100000000000156 /* WETextureResolution.swift */,
+				5E51FE000100000000000157 /* WESceneTime.swift */,
+				5E51FE000100000000000159 /* WESamplerPool.swift */,
+				5E51FE00010000000000015A /* WETextureSlotResolver.swift */,
+				5E51FE00010000000000015B /* WEUniformBufferLayout.swift */,
+				5E51FE00010000000000015C /* WEUniformBufferBuilder.swift */,
+				5E51FE00010000000000015D /* WERenderContext.swift */,
+				5E51FE00010000000000015E /* WEFBOProvider.swift */,
+				5E51FE00010000000000015F /* WESceneLoadStatistics.swift */,
+				5E51FE000100000000000160 /* WEUniformBinder.swift */,
+				5E51FE000100000000000179 /* WEMouseTracker.swift */,
+			);
+			path = Render;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000162 /* Properties */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE000100000000000400 /* HTMLStripper.swift */,
+				5E51FE000100000000000401 /* ConditionEvaluator.swift */,
+				5E51FE000100000000000402 /* ConditionEvaluator+Chained.swift */,
+				5E51FE000100000000000161 /* WEPropertyParser.swift */,
+				5E51FE000100000000000163 /* WEPropertyStore.swift */,
+				5E51FE000100000000000164 /* WEPropertyValueConversion.swift */,
+				5E51FE000100000000000165 /* WallpaperPropertiesViewModel.swift */,
+				5E51FE000100000000000166 /* WallpaperPropertiesPanel.swift */,
+			);
+			path = Properties;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000168 /* Particles */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE000100000000000167 /* WEParticleDocument.swift */,
+				5E51FE000100000000000169 /* WEParticleEmitterParser.swift */,
+				5E51FE00010000000000016A /* WEParticleInitializerParser.swift */,
+				5E51FE00010000000000016B /* WEParticleOperatorParser.swift */,
+				5E51FE00010000000000016C /* WESpritesheetMetadata.swift */,
+				5E51FE00010000000000016D /* WEParticleSimulator.swift */,
+				5E51FE00010000000000016E /* WEParticleVertexEncoder.swift */,
+				5E51FE00010000000000016F /* WELoadedParticleSystem.swift */,
+				5E51FE000100000000000170 /* SceneLoader+Particles.swift */,
+				5E51FE000100000000000173 /* SceneRenderer+Particles.swift */,
+				5E51FE0001000000000004F1 /* WEParticleChildDocument.swift */,
+				5E51FE0001000000000004F3 /* WEEventFollowLink.swift */,
+				5E51FE000100000000000175 /* WEParticlePipeline.swift */,
+				5E51FE0001000000000004E1 /* WERefractSnapshotProvider.swift */,
+				5E51FE000100000000000178 /* WESimplexNoise.swift */,
+			);
+			path = Particles;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000483 /* Audio */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE000100000000000480 /* SoundObjectDescriptor.swift */,
+				5E51FE000100000000000481 /* SceneAudioStream.swift */,
+				5E51FE000100000000000482 /* SceneAudioManager.swift */,
+				5E51FE000100000000000487 /* WEAudioSpectrumData.swift */,
+				5E51FE000100000000000488 /* WEAudioSpectrumComputation.swift */,
+				5E51FE000100000000000492 /* WEAudioSpectrumProvider.swift */,
+				5E51FE000100000000000520 /* WECoreAudioTapCaptureBackend.swift */,
+			);
+			path = Audio;
+			sourceTree = "<group>";
+		};
+		5E51FE000100000000000447 /* Script */ = {
+			isa = PBXGroup;
+			children = (
+				5E51FE000100000000000444 /* ScriptTransformer.swift */,
+				5E51FE000100000000000445 /* ScriptEngine.swift */,
+				5E51FE0001000000000004F5 /* ScriptStdlib.swift */,
+				5E51FE000100000000000446 /* ScriptedTextState.swift */,
+			);
+			path = Script;
+			sourceTree = "<group>";
+		};
+		5E98F6CA2A826E8B00C12E34 /* SettingsView */ = {
+			isa = PBXGroup;
+			children = (
+				5EDEBA5D2A2E2A7B003470CB /* SettingsView.swift */,
+				5EAF3F6F2A870DEC00F85685 /* PerformancePage.swift */,
+				5E51FE000100000000000476 /* PerformanceMonitorView.swift */,
+				5EAF3F712A870ED400F85685 /* GeneralPage.swift */,
+				5EAF3F732A87110700F85685 /* PluginsPage.swift */,
+				5E7665292A2E231400E0E4B4 /* AboutUsView.swift */,
+			);
+			path = SettingsView;
+			sourceTree = "<group>";
+		};
+		5E98F6CB2A826EB000C12E34 /* WallpaperView */ = {
+			isa = PBXGroup;
+			children = (
+				5EC47EAB2A2DB3E500120CCC /* WallpaperView.swift */,
+				5EAD1DB72A88DFB80067E1D2 /* VideoWallpaperView.swift */,
+				5EA310FB2A88E116001A65F4 /* SceneWallpaperView.swift */,
+				5EA310FD2A88E135001A65F4 /* WebWallpaperView.swift */,
+				5E51FE000100000000000103 /* ImageWallpaperView.swift */,
+			);
+			path = WallpaperView;
+			sourceTree = "<group>";
+		};
+		5E98F6CC2A826ED500C12E34 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				5EC47E7D2A2DB2E700120CCC /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		5EC47E6D2A2DB2E600120CCC = {
+			isa = PBXGroup;
+			children = (
+				B4AD1D0F2AA24E8200471AC8 /* .gitignore */,
+				5E6091F12A83E85D00D4C36C /* AUTHORS.md */,
+				5EF4C24A2A4C9871009831E5 /* CNAME */,
+				5EF4C24B2A4C9872009831E5 /* LICENSE */,
+				5EF4C24C2A4C98FA009831E5 /* README.md */,
+				5EEE8D5D2A7501C800DCE41A /* resources */,
+				5EC47E782A2DB2E600120CCC /* Wallpaper Engine for macOS */,
+				5EC47E772A2DB2E600120CCC /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5EC47E772A2DB2E600120CCC /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5EC47E762A2DB2E600120CCC /* Wallpaper Engine for macOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5EC47E782A2DB2E600120CCC /* Wallpaper Engine for macOS */ = {
+			isa = PBXGroup;
+			children = (
+				5EFBB0BA2A2F10EA00E39BEC /* main.swift */,
+				5E9D40432A2EC68600AB8A0C /* AppDelegate.swift */,
+				5EDF1E122A93B026006617EA /* GlobalComponents */,
+				5EFC591B2A81ABCF005F97E2 /* MenuBars */,
+				5E98F6C82A826E2700C12E34 /* ContentView */,
+				5E98F6CA2A826E8B00C12E34 /* SettingsView */,
+				5E98F6CB2A826EB000C12E34 /* WallpaperView */,
+				5E98F6C92A826E5300C12E34 /* Services */,
+				5E98F6CC2A826ED500C12E34 /* Resources */,
+				5EC47E7F2A2DB2E700120CCC /* Preview Content */,
+				5E2F1E882A57DF2D0081D69D /* Localizable.xcstrings */,
+				5EC47E872A2DB2E700120CCC /* Wallpaper_Engine_for_macOS.entitlements */,
+			);
+			path = "Wallpaper Engine for macOS";
+			sourceTree = "<group>";
+		};
+		5EC47E7F2A2DB2E700120CCC /* Preview Content */ = {
+			isa = PBXGroup;
+			children = (
+				5EC47E802A2DB2E700120CCC /* Preview Assets.xcassets */,
+			);
+			path = "Preview Content";
+			sourceTree = "<group>";
+		};
+		5EDF1E122A93B026006617EA /* GlobalComponents */ = {
+			isa = PBXGroup;
+			children = (
+				5EDF1E132A93B06B006617EA /* WorkingInProgress.swift */,
+			);
+			path = GlobalComponents;
+			sourceTree = "<group>";
+		};
+		5EEE8D5D2A7501C800DCE41A /* resources */ = {
+			isa = PBXGroup;
+			children = (
+				5E5460C72A83027400655D85 /* wallpaper.png */,
+				5E5460C62A83026D00655D85 /* wallpaper-with-windows.png */,
+				5E1670732A88EBEF00D1B199 /* change-signing-certificate.png */,
+				5E1670742A88ED8400D1B199 /* import-menu.png */,
+				5E1670752A88EDF000D1B199 /* import-panel.png */,
+			);
+			path = resources;
+			sourceTree = "<group>";
+		};
+		5EFC591B2A81ABCF005F97E2 /* MenuBars */ = {
+			isa = PBXGroup;
+			children = (
+				5EFC591C2A81ACBC005F97E2 /* StatusBar.swift */,
+				5EFC591E2A81ACC3005F97E2 /* MainMenu.swift */,
+			);
+			path = MenuBars;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5EC47E752A2DB2E600120CCC /* Wallpaper Engine for macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5EC47EA02A2DB2E700120CCC /* Build configuration list for PBXNativeTarget "Wallpaper Engine for macOS" */;
+			buildPhases = (
+				5EC47E722A2DB2E600120CCC /* Sources */,
+				5EC47E732A2DB2E600120CCC /* Frameworks */,
+				5EC47E742A2DB2E600120CCC /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Wallpaper Engine for macOS";
+			productName = "Wallpaper Engine for macOS";
+			productReference = 5EC47E762A2DB2E600120CCC /* Wallpaper Engine for macOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5EC47E6E2A2DB2E600120CCC /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1430;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					5EC47E752A2DB2E600120CCC = {
+						CreatedOnToolsVersion = 14.3.1;
+					};
+				};
+			};
+			buildConfigurationList = 5EC47E712A2DB2E600120CCC /* Build configuration list for PBXProject "Wallpaper Engine for macOS" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 5EC47E6D2A2DB2E600120CCC;
+			productRefGroup = 5EC47E772A2DB2E600120CCC /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5EC47E752A2DB2E600120CCC /* Wallpaper Engine for macOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5EC47E742A2DB2E600120CCC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5EC47E812A2DB2E700120CCC /* Preview Assets.xcassets in Resources */,
+				5E2F1E892A57DF2D0081D69D /* Localizable.xcstrings in Resources */,
+				5EC47E7E2A2DB2E700120CCC /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5EC47E722A2DB2E600120CCC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E8C82032A9E15D0009E291B /* ExplorerItemMenu.swift in Sources */,
+				5E66A0EA2A8BAA5400EE79D6 /* ExplorerGlobalMenu.swift in Sources */,
+				5E51A43C2AA33F5500E46E99 /* GlobalSettingsService.swift in Sources */,
+				5E9D40442A2EC68600AB8A0C /* AppDelegate.swift in Sources */,
+				5EDF1E142A93B06B006617EA /* WorkingInProgress.swift in Sources */,
+				5EFBB0BB2A2F10EA00E39BEC /* main.swift in Sources */,
+				5E7665262A2DC30E00E0E4B4 /* WEProject.swift in Sources */,
+				5E66A0E82A8BA95600EE79D6 /* WallpaperPreview.swift in Sources */,
+				5E51FE000100000000000461 /* SceneRenderInfoView.swift in Sources */,
+				5EFC591D2A81ACBC005F97E2 /* StatusBar.swift in Sources */,
+				5EFC591F2A81ACC3005F97E2 /* MainMenu.swift in Sources */,
+				5EC47EAC2A2DB3E500120CCC /* WallpaperView.swift in Sources */,
+				5E98F6C72A81D8B200C12E34 /* MainWindow.swift in Sources */,
+				5E51A43A2AA30D8B00E46E99 /* UnsafeWallpaper.swift in Sources */,
+				5E66A0E12A8BA18D00EE79D6 /* GifImage.swift in Sources */,
+				5EF28EBF2A8986AC0013ABBE /* WallpaperViewModel.swift in Sources */,
+				5E66A0DF2A8AE3C900EE79D6 /* ContentViewModel.swift in Sources */,
+				5E66A0EF2A8BADC900EE79D6 /* ExplorerBottomBar.swift in Sources */,
+				5E66A0E62A8BA69B00EE79D6 /* WallpaperExplorer.swift in Sources */,
+				5EA310FE2A88E135001A65F4 /* WebWallpaperView.swift in Sources */,
+				5EAD1DB82A88DFB80067E1D2 /* VideoWallpaperView.swift in Sources */,
+				5EB4DB882A98055E000A1FEA /* ExplorerItem.swift in Sources */,
+				5E66A0ED2A8BABAB00EE79D6 /* DisplaySettings.swift in Sources */,
+				5EA969A32A7D4BA30027B963 /* FirstLaunchView.swift in Sources */,
+				5E66A0E42A8BA27600EE79D6 /* FilterResultsViewModel.swift in Sources */,
+				5EC47EAA2A2DB32900120CCC /* ContentView.swift in Sources */,
+				5EA310FC2A88E116001A65F4 /* SceneWallpaperView.swift in Sources */,
+				DAEE29C62A9CB52100633898 /* WebWallpaperViewModel.swift in Sources */,
+				5E32ABFE2A4D595D00A0EEEC /* FilterResults.swift in Sources */,
+				5EAF3F722A870ED400F85685 /* GeneralPage.swift in Sources */,
+				5EDF1E162A93B4B6006617EA /* WallpaperDiscover.swift in Sources */,
+				5E66A0DD2A8ADF7C00EE79D6 /* ExplorerTopBar.swift in Sources */,
+				5EAF3F742A87110700F85685 /* PluginsPage.swift in Sources */,
+				5EDEBA5E2A2E2A7B003470CB /* SettingsView.swift in Sources */,
+				5E66A0DA2A8ADECC00EE79D6 /* TopTabBar.swift in Sources */,
+				5E76652A2A2E231400E0E4B4 /* AboutUsView.swift in Sources */,
+				5E615E222A7D2F9700A37EB8 /* ImportPanels.swift in Sources */,
+				5EAF3F702A870DEC00F85685 /* PerformancePage.swift in Sources */,
+				5EF28EC12A8990D90013ABBE /* VideoWallpaperViewModel.swift in Sources */,
+				5E51FE0001000000000000A0 /* SupportedFormats.swift in Sources */,
+				5E51FE0001000000000000A1 /* Geometry.swift in Sources */,
+				5E51FE0001000000000000A2 /* ImageCandidateResolver.swift in Sources */,
+				5E51FE0001000000000000A3 /* WallpaperImportError.swift in Sources */,
+				5E51FE0001000000000000A4 /* WallpaperImportError+WPImportError.swift in Sources */,
+				5E51FE0001000000000000A5 /* ScalingMode.swift in Sources */,
+				5E51FE0001000000000000A6 /* ImageLoader.swift in Sources */,
+				5E51FE0001000000000000A7 /* ImageWallpaperViewModelCore.swift in Sources */,
+				5E51FE0001000000000000A8 /* ImageWallpaperViewModel.swift in Sources */,
+				5E51FE0001000000000000A9 /* ImageWallpaperView.swift in Sources */,
+				5E51FE0001000000000000AA /* WallpaperRouting.swift in Sources */,
+				5E51FE0001000000000000AB /* LooseImageWallpaperSynthesis.swift in Sources */,
+				5E51FE0001000000000000AC /* ImportImagePanelConfiguration.swift in Sources */,
+				5E51FE0001000000000000AD /* WallpaperLaunchRecovery.swift in Sources */,
+				5E51FE0001000000000000AE /* GSPlayback.swift in Sources */,
+				5E51FE0001000000000000AF /* PowerControlSettings.swift in Sources */,
+				5E51FE0001000000000000B0 /* PerformancePolicy.swift in Sources */,
+				5E51FE0001000000000000B1 /* PowerControlBindings.swift in Sources */,
+				5E51FE0001000000000000B2 /* PowerControlDispatcher.swift in Sources */,
+				5E51FE000100000000000494 /* SystemSignalMonitor.swift in Sources */,
+				5E51FE0001000000000000B3 /* WallpaperLibrary.swift in Sources */,
+				5E51FE0001000000000000B4 /* CycleMode.swift in Sources */,
+				5E51FE0001000000000000B5 /* PauseOnFocusLostOverride.swift in Sources */,
+				5E51FE0001000000000000B6 /* PausePriority.swift in Sources */,
+				5E51FE0001000000000000B7 /* ManualOverrideBehavior.swift in Sources */,
+				5E51FE0001000000000000B8 /* AdvancedPreferences.swift in Sources */,
+				5E51FE0001000000000000B9 /* PlaylistEntry.swift in Sources */,
+				5E51FE0001000000000000BA /* Playlist.swift in Sources */,
+				5E51FE0001000000000000BB /* PlaylistLibrary.swift in Sources */,
+				5E51FE0001000000000000BC /* PlaylistSelection.swift in Sources */,
+				5E51FE0001000000000000BD /* PlaylistPowerSignal.swift in Sources */,
+				5E51FE0001000000000000BE /* PlaylistPauseResolution.swift in Sources */,
+				5E51FE0001000000000000BF /* PlaylistTimerArithmetic.swift in Sources */,
+				5E51FE0001000000000000C0 /* PlaylistLibraryViewModel.swift in Sources */,
+				5E51FE0001000000000000C1 /* PlaylistScheduler.swift in Sources */,
+				5E51FE0001000000000000C2 /* PlaylistManagerView.swift in Sources */,
+				5E51FE0001000000000000C3 /* WEContentReader.swift in Sources */,
+				5E51FE0001000000000000C4 /* WEPackageError.swift in Sources */,
+				5E51FE0001000000000000C5 /* WEPackageReader.swift in Sources */,
+				5E51FE0001000000000000C6 /* WEFolderReader.swift in Sources */,
+				5E51FE0001000000000000C7 /* WEContentReaderFactory.swift in Sources */,
+				5E51FE0001000000000000C8 /* WETextureFormat.swift in Sources */,
+				5E51FE0001000000000000C9 /* WETextureError.swift in Sources */,
+				5E51FE0001000000000000CA /* WETextureDecoder.swift in Sources */,
+				5E51FE0001000000000000CB /* WEVectorParser.swift in Sources */,
+				5E51FE0001000000000000CC /* WESceneSettingValue.swift in Sources */,
+				5E51FE0001000000000000CD /* WEScene.swift in Sources */,
+				5E51FE0001000000000000CE /* WESceneObject.swift in Sources */,
+				5E51FE0001000000000002B0 /* SceneObjectParentResolver.swift in Sources */,
+				5E51FE0001000000000000CF /* WEModelDocument.swift in Sources */,
+				5E51FE0001000000000002B1 /* WEPuppetStaticMeshParser.swift in Sources */,
+				5E51FE0001000000000000D0 /* WEMaterialDocument.swift in Sources */,
+				5E51FE0001000000000000D1 /* WEEffectDocument.swift in Sources */,
+				5E51FE0001000000000000D2 /* AssetResolverError.swift in Sources */,
+				5E51FE0001000000000000D3 /* AssetResolver.swift in Sources */,
+				5E51FE0001000000000000D4 /* WPEShaderPreprocessor.swift in Sources */,
+				5E51FE0001000000000000D5 /* ShaderTranspileError.swift in Sources */,
+				5E51FE0001000000000000D6 /* ShaderTranspiler.swift in Sources */,
+				5E51FE000100000000000500 /* WEShaderVaryingLinker.swift in Sources */,
+				5E51FE0001000000000000D7 /* WETextureBytesPerRow.swift in Sources */,
+				5E51FE0001000000000000D8 /* WETextureUploader.swift in Sources */,
+				5E51FE000100000000000541 /* WEVideoColorConversion.swift in Sources */,
+				5E51FE0001000000000002D0 /* WEBC3Decoder.swift in Sources */,
+				5E51FE0001000000000000D9 /* WELoadedScene.swift in Sources */,
+				5E51FE0001000000000000DA /* WELoadedObject.swift in Sources */,
+				5E51FE0001000000000000DB /* SceneRendererError.swift in Sources */,
+				5E51FE0001000000000000DC /* SceneLoader.swift in Sources */,
+				5E51FE0001000000000002E0 /* SceneLoader+Text.swift in Sources */,
+				5E51FE000100000000000441 /* ScriptTransformer.swift in Sources */,
+				5E51FE000100000000000442 /* ScriptEngine.swift in Sources */,
+				5E51FE0001000000000004F4 /* ScriptStdlib.swift in Sources */,
+				5E51FE000100000000000443 /* ScriptedTextState.swift in Sources */,
+				5E51FE000100000000000451 /* SceneQualityConfig.swift in Sources */,
+				5E51FE000100000000000471 /* StageProfiler.swift in Sources */,
+				5E51FE000100000000000473 /* PerformanceMonitor.swift in Sources */,
+				5E51FE000100000000000475 /* MenuBarMonitor.swift in Sources */,
+				5E51FE000100000000000477 /* PerformanceMonitorView.swift in Sources */,
+				5E51FE000100000000000479 /* FloatingMonitorWindow.swift in Sources */,
+				5E51FE0001000000000000DD /* SceneRenderer.swift in Sources */,
+				5E51FE000100000000000531 /* SceneFrameWorkloadDiagnostics.swift in Sources */,
+				5E51FE0001000000000000DE /* SceneWallpaperViewModel.swift in Sources */,
+				5E51FE0001000000000000DF /* WEShaderMetadataParser.swift in Sources */,
+				5E51FE0001000000000000E0 /* WEBlendMode.swift in Sources */,
+				5E51FE0001000000000000E1 /* WECullMode.swift in Sources */,
+				5E51FE0001000000000000E2 /* WEDepthTest.swift in Sources */,
+				5E51FE000100000000000502 /* WERenderCompatibilityPolicy.swift in Sources */,
+				5E51FE0001000000000000E3 /* WETextureResolution.swift in Sources */,
+				5E51FE0001000000000000E4 /* WESceneTime.swift in Sources */,
+				5E51FE0001000000000000E5 /* WEComboResolver.swift in Sources */,
+				5E51FE0001000000000000E6 /* WESamplerPool.swift in Sources */,
+				5E51FE0001000000000000E7 /* WETextureSlotResolver.swift in Sources */,
+				5E51FE0001000000000000E8 /* WEUniformBufferLayout.swift in Sources */,
+				5E51FE0001000000000000E9 /* WEUniformBufferBuilder.swift in Sources */,
+				5E51FE0001000000000000EA /* WERenderContext.swift in Sources */,
+				5E51FE0001000000000000EB /* WEFBOProvider.swift in Sources */,
+				5E51FE0001000000000000EC /* WESceneLoadStatistics.swift in Sources */,
+				5E51FE0001000000000000ED /* WEUniformBinder.swift in Sources */,
+				5E51FE00010000000000017A /* WEMouseTracker.swift in Sources */,
+				5E51FE0001000000000000EE /* WEPropertyParser.swift in Sources */,
+				5E51FE0001000000000002A0 /* HTMLStripper.swift in Sources */,
+				5E51FE0001000000000002A1 /* ConditionEvaluator.swift in Sources */,
+				5E51FE0001000000000002A2 /* ConditionEvaluator+Chained.swift in Sources */,
+				5E51FE0001000000000000EF /* WEPropertyStore.swift in Sources */,
+				5E51FE0001000000000000F0 /* WEPropertyValueConversion.swift in Sources */,
+				5E51FE0001000000000000F1 /* WallpaperPropertiesViewModel.swift in Sources */,
+				5E51FE0001000000000000F2 /* WallpaperPropertiesPanel.swift in Sources */,
+				5E51FE0001000000000000F3 /* WEParticleDocument.swift in Sources */,
+				5E51FE0001000000000000F4 /* WEParticleEmitterParser.swift in Sources */,
+				5E51FE0001000000000000F5 /* WEParticleInitializerParser.swift in Sources */,
+				5E51FE0001000000000000F6 /* WEParticleOperatorParser.swift in Sources */,
+				5E51FE0001000000000000F7 /* WESpritesheetMetadata.swift in Sources */,
+				5E51FE0001000000000000F8 /* WEParticleSimulator.swift in Sources */,
+				5E51FE0001000000000000F9 /* WEParticleVertexEncoder.swift in Sources */,
+				5E51FE000100000000000171 /* WELoadedParticleSystem.swift in Sources */,
+				5E51FE000100000000000172 /* SceneLoader+Particles.swift in Sources */,
+				5E51FE000100000000000174 /* SceneRenderer+Particles.swift in Sources */,
+				5E51FE0001000000000004F0 /* WEParticleChildDocument.swift in Sources */,
+				5E51FE0001000000000004F2 /* WEEventFollowLink.swift in Sources */,
+				5E51FE000100000000000176 /* WEParticlePipeline.swift in Sources */,
+				5E51FE0001000000000004E0 /* WERefractSnapshotProvider.swift in Sources */,
+				5E51FE000100000000000177 /* WESimplexNoise.swift in Sources */,
+				5E51FE000100000000000484 /* SoundObjectDescriptor.swift in Sources */,
+				5E51FE000100000000000485 /* SceneAudioStream.swift in Sources */,
+				5E51FE000100000000000486 /* SceneAudioManager.swift in Sources */,
+				5E51FE000100000000000489 /* WEAudioSpectrumData.swift in Sources */,
+				5E51FE000100000000000490 /* WEAudioSpectrumComputation.swift in Sources */,
+				5E51FE000100000000000491 /* WEAudioSpectrumProvider.swift in Sources */,
+				5E51FE000100000000000521 /* WECoreAudioTapCaptureBackend.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		5EC47E9E2A2DB2E700120CCC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		5EC47E9F2A2DB2E700120CCC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_CODE_COVERAGE = NO;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		5EC47EA12A2DB2E700120CCC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_ENTITLEMENTS = "Wallpaper Engine for macOS/Wallpaper_Engine_for_macOS.entitlements";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_ASSET_PATHS = "\"Wallpaper Engine for macOS/Preview Content\"";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Wallpaper-Engine-for-macOS-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wallpaper Engine for macOS";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = NO;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.5.3;
+				ONLY_ACTIVE_ARCH = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = "org.openwallpaperengine.mac";
+				PRODUCT_MODULE_NAME = "$(PRODUCT_NAME:c99extidentifier)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		5EC47EA22A2DB2E700120CCC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_ENTITLEMENTS = "Wallpaper Engine for macOS/Wallpaper_Engine_for_macOS.entitlements";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_ASSET_PATHS = "\"Wallpaper Engine for macOS/Preview Content\"";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Wallpaper-Engine-for-macOS-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wallpaper Engine for macOS";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = NO;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.5.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "org.openwallpaperengine.mac";
+				PRODUCT_MODULE_NAME = "$(PRODUCT_NAME:c99extidentifier)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5EC47E712A2DB2E600120CCC /* Build configuration list for PBXProject "Wallpaper Engine for macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5EC47E9E2A2DB2E700120CCC /* Debug */,
+				5EC47E9F2A2DB2E700120CCC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5EC47EA02A2DB2E700120CCC /* Build configuration list for PBXNativeTarget "Wallpaper Engine for macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5EC47EA12A2DB2E700120CCC /* Debug */,
+				5EC47EA22A2DB2E700120CCC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5EC47E6E2A2DB2E600120CCC /* Project object */;
+}

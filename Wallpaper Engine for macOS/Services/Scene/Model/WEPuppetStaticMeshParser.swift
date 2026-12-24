@@ -1,0 +1,1200 @@
+//
+//  WEPuppetStaticMeshParser.swift
+//  Wallpaper Engine for macOS
+//
+//  Bounds-checked MDLV0017/0021/0023 mesh parser with the matching legacy and
+//  current skeleton/animation slices. Invalid rig data is deliberately recoverable:
+//  callers still receive the valid bind-pose mesh used by the previous static
+//  Puppet compatibility path.
+//
+
+import Foundation
+import simd
+
+public struct WEPuppetStaticMeshVertex: Equatable, Sendable {
+    public let position: SIMD3<Float>
+    public let texCoord: SIMD2<Float>
+    public let blendIndices: SIMD4<UInt32>
+    public let blendWeights: SIMD4<Float>
+
+    public init(
+        position: SIMD3<Float>,
+        texCoord: SIMD2<Float>,
+        blendIndices: SIMD4<UInt32> = .zero,
+        blendWeights: SIMD4<Float> = SIMD4<Float>(1, 0, 0, 0)
+    ) {
+        self.position = position
+        self.texCoord = texCoord
+        self.blendIndices = blendIndices
+        self.blendWeights = blendWeights
+    }
+}
+
+public struct WEPuppetBone: Equatable, Sendable {
+    public let name: String
+    public let parent: Int?
+    /// Column-major 4x4 local bind matrix, matching the MDLS byte order.
+    public let localBindMatrix: [Float]
+
+    public init(name: String, parent: Int?, localBindMatrix: [Float]) {
+        self.name = name
+        self.parent = parent
+        self.localBindMatrix = localBindMatrix
+    }
+}
+
+public struct WEPuppetAttachment: Equatable, Sendable {
+    public let boneIndex: Int
+    public let name: String
+    /// Column-major 4x4 transform in the anchored bone's local space.
+    public let localMatrix: [Float]
+
+    public init(boneIndex: Int, name: String, localMatrix: [Float]) {
+        self.boneIndex = boneIndex
+        self.name = name
+        self.localMatrix = localMatrix
+    }
+}
+
+public struct WEPuppetBoneFrame: Equatable, Sendable {
+    public let position: SIMD3<Float>
+    public let angle: SIMD3<Float>
+    public let scale: SIMD3<Float>
+
+    public init(
+        position: SIMD3<Float>,
+        angle: SIMD3<Float>,
+        scale: SIMD3<Float>
+    ) {
+        self.position = position
+        self.angle = angle
+        self.scale = scale
+    }
+}
+
+public enum WEPuppetAnimationMode: String, Equatable, Sendable {
+    case loop
+    case mirror
+    case single
+}
+
+public struct WEPuppetAnimation: Equatable, Sendable {
+    public let id: Int
+    public let name: String
+    public let mode: WEPuppetAnimationMode
+    public let fps: Float
+    public let length: Int
+    public let framesByBone: [[WEPuppetBoneFrame]]
+
+    public init(
+        id: Int,
+        name: String,
+        mode: WEPuppetAnimationMode,
+        fps: Float,
+        length: Int,
+        framesByBone: [[WEPuppetBoneFrame]]
+    ) {
+        self.id = id
+        self.name = name
+        self.mode = mode
+        self.fps = fps
+        self.length = length
+        self.framesByBone = framesByBone
+    }
+}
+
+public struct WEPuppetRig: Equatable, Sendable {
+    public let bones: [WEPuppetBone]
+    public let attachments: [WEPuppetAttachment]
+    public let animations: [WEPuppetAnimation]
+
+    public init(
+        bones: [WEPuppetBone],
+        attachments: [WEPuppetAttachment] = [],
+        animations: [WEPuppetAnimation]
+    ) {
+        self.bones = bones
+        self.attachments = attachments
+        self.animations = animations
+    }
+}
+
+public struct WEPuppetIndexRange: Equatable, Sendable {
+    public let boneIndex: UInt32
+    public let depthOffset: UInt32
+    public let indexStart: Int
+    public let indexCount: Int
+
+    public init(
+        boneIndex: UInt32,
+        depthOffset: UInt32,
+        indexStart: Int,
+        indexCount: Int
+    ) {
+        self.boneIndex = boneIndex
+        self.depthOffset = depthOffset
+        self.indexStart = indexStart
+        self.indexCount = indexCount
+    }
+}
+
+public struct WEPuppetClippingMask: Equatable, Sendable {
+    public let id: UInt64
+    public let texturePath: String
+    public let flags: UInt32
+    public let sourceRangeIndices: [Int]
+    public let targetRangeIndices: [Int]
+
+    public init(
+        id: UInt64,
+        texturePath: String,
+        flags: UInt32,
+        sourceRangeIndices: [Int],
+        targetRangeIndices: [Int]
+    ) {
+        self.id = id
+        self.texturePath = texturePath
+        self.flags = flags
+        self.sourceRangeIndices = sourceRangeIndices
+        self.targetRangeIndices = targetRangeIndices
+    }
+}
+
+public struct WEPuppetStaticMesh: Equatable, Sendable {
+    public let vertices: [WEPuppetStaticMeshVertex]
+    public let indices: [UInt16]
+    public let indexRanges: [WEPuppetIndexRange]
+    public let clippingMasks: [WEPuppetClippingMask]
+    public let rig: WEPuppetRig?
+    /// Present only when mesh parsing succeeded but the optional rig did not.
+    public let rigIssue: WEPuppetStaticMeshError?
+
+    public init(
+        vertices: [WEPuppetStaticMeshVertex],
+        indices: [UInt16],
+        indexRanges: [WEPuppetIndexRange] = [],
+        clippingMasks: [WEPuppetClippingMask] = [],
+        rig: WEPuppetRig? = nil,
+        rigIssue: WEPuppetStaticMeshError? = nil
+    ) {
+        self.vertices = vertices
+        self.indices = indices
+        self.indexRanges = indexRanges
+        self.clippingMasks = clippingMasks
+        self.rig = rig
+        self.rigIssue = rigIssue
+    }
+}
+
+public enum WEPuppetStaticMeshError: Error, Equatable, Sendable {
+    case truncated
+    case unsupportedVersion(String)
+    case unsupportedMeshCount(UInt32)
+    case missingPrimaryUV
+    case invalidVertexData
+    case invalidIndexData
+    case indexOutOfRange(UInt16)
+    case unsupportedSkeletonVersion(String)
+    case unsupportedAnimationVersion(String)
+    case invalidSkeletonData
+    case invalidAnimationData
+    case unsupportedAnimationMode(String)
+}
+
+public enum WEPuppetStaticMeshParser {
+    private static let normal: UInt32 = 0x0000_0002
+    private static let tangent: UInt32 = 0x0000_0004
+    private static let uv: UInt32 = 0x0000_0008
+    private static let uv2: UInt32 = 0x0000_0020
+    private static let extra4: UInt32 = 0x0001_0000
+    private static let skinBlend: UInt32 = 0x0080_0000
+    private static let skinWeight: UInt32 = 0x0100_0000
+    private static let noParent = UInt32.max
+
+    public static func parse(_ data: Data) throws -> WEPuppetStaticMesh {
+        var cursor = Cursor(data: data)
+        let versionBytes = try cursor.readBytes(count: 9)
+        let version = String(bytes: versionBytes.prefix(8), encoding: .ascii) ?? ""
+        guard ["MDLV0017", "MDLV0021", "MDLV0023"].contains(version) else {
+            throw WEPuppetStaticMeshError.unsupportedVersion(version)
+        }
+
+        _ = try cursor.readUInt32() // top-level vertex layout flag
+        _ = try cursor.readUInt32() // always_one
+        let meshCount = try cursor.readUInt32()
+        guard meshCount == 1 else {
+            throw WEPuppetStaticMeshError.unsupportedMeshCount(meshCount)
+        }
+
+        _ = try cursor.readCString() // material JSON path
+        let flagA = try cursor.readUInt32()
+        if flagA == 2 {
+            _ = try cursor.readUInt32()
+        }
+        try cursor.skip(count: 6 * MemoryLayout<Float>.size) // MDLV17+ AABB
+
+        let meshFlag = try cursor.readUInt32()
+        guard meshFlag & (uv | uv2) != 0 else {
+            throw WEPuppetStaticMeshError.missingPrimaryUV
+        }
+
+        let stride = try vertexStride(for: meshFlag)
+        let vertexByteCount = Int(try cursor.readUInt32())
+        guard vertexByteCount > 0,
+              vertexByteCount % stride == 0 else {
+            throw WEPuppetStaticMeshError.invalidVertexData
+        }
+        let vertexCount = vertexByteCount / stride
+        guard vertexCount > 0, vertexCount <= Int(UInt16.max) else {
+            throw WEPuppetStaticMeshError.invalidVertexData
+        }
+
+        var vertices: [WEPuppetStaticMeshVertex] = []
+        vertices.reserveCapacity(vertexCount)
+        for _ in 0..<vertexCount {
+            let position = SIMD3<Float>(
+                try cursor.readFloat(),
+                try cursor.readFloat(),
+                try cursor.readFloat()
+            )
+            if meshFlag & normal != 0 { try cursor.skip(count: 12) }
+            if meshFlag & tangent != 0 { try cursor.skip(count: 16) }
+            if meshFlag & extra4 != 0 { try cursor.skip(count: 4) }
+
+            var blendIndices = SIMD4<UInt32>.zero
+            if meshFlag & skinBlend != 0 {
+                blendIndices = SIMD4<UInt32>(
+                    try cursor.readUInt32(), try cursor.readUInt32(),
+                    try cursor.readUInt32(), try cursor.readUInt32()
+                )
+            }
+
+            var blendWeights = SIMD4<Float>(1, 0, 0, 0)
+            if meshFlag & skinWeight != 0 {
+                blendWeights = SIMD4<Float>(
+                    try cursor.readFloat(), try cursor.readFloat(),
+                    try cursor.readFloat(), try cursor.readFloat()
+                )
+            }
+
+            let texCoord = SIMD2<Float>(try cursor.readFloat(), try cursor.readFloat())
+            if meshFlag & uv2 != 0 { try cursor.skip(count: 8) }
+            vertices.append(.init(
+                position: position,
+                texCoord: texCoord,
+                blendIndices: blendIndices,
+                blendWeights: blendWeights
+            ))
+        }
+
+        let indexByteCount = Int(try cursor.readUInt32())
+        guard indexByteCount > 0, indexByteCount % 6 == 0 else {
+            throw WEPuppetStaticMeshError.invalidIndexData
+        }
+        let indexCount = indexByteCount / MemoryLayout<UInt16>.size
+        var indices: [UInt16] = []
+        indices.reserveCapacity(indexCount)
+        for _ in 0..<indexCount {
+            let index = try cursor.readUInt16()
+            guard Int(index) < vertexCount else {
+                throw WEPuppetStaticMeshError.indexOutOfRange(index)
+            }
+            indices.append(index)
+        }
+
+        guard cursor.remaining > 0 else {
+            return WEPuppetStaticMesh(vertices: vertices, indices: indices)
+        }
+
+        let extensions = parseMeshExtensionsIfPresent(
+            cursor: cursor,
+            indexCount: indices.count
+        )
+
+        do {
+            let rig = try parseRig(cursor: &cursor)
+            try validateSkinning(vertices: vertices, boneCount: rig.bones.count)
+            return WEPuppetStaticMesh(
+                vertices: vertices,
+                indices: indices,
+                indexRanges: extensions.indexRanges,
+                clippingMasks: extensions.clippingMasks,
+                rig: rig
+            )
+        } catch let issue as WEPuppetStaticMeshError {
+            return WEPuppetStaticMesh(
+                vertices: vertices,
+                indices: indices,
+                indexRanges: extensions.indexRanges,
+                clippingMasks: extensions.clippingMasks,
+                rigIssue: issue
+            )
+        } catch {
+            return WEPuppetStaticMesh(
+                vertices: vertices,
+                indices: indices,
+                indexRanges: extensions.indexRanges,
+                clippingMasks: extensions.clippingMasks,
+                rigIssue: .invalidAnimationData
+            )
+        }
+    }
+
+    private static func parseMeshExtensionsIfPresent(
+        cursor: Cursor,
+        indexCount: Int
+    ) -> (indexRanges: [WEPuppetIndexRange], clippingMasks: [WEPuppetClippingMask]) {
+        let endOffset = cursor.findHeaderOffset(prefix: "MDLS") ?? cursor.data.count
+        guard endOffset > cursor.offset else { return ([], []) }
+
+        var extensionCursor = Cursor(
+            data: cursor.data.subdata(in: cursor.offset..<endOffset)
+        )
+        do {
+            let hasAuxiliaryVertexData = try extensionCursor.readUInt8()
+            guard hasAuxiliaryVertexData <= 1 else {
+                throw WEPuppetStaticMeshError.invalidVertexData
+            }
+            if hasAuxiliaryVertexData == 1 {
+                _ = try extensionCursor.readUInt32() // auxiliary vertex layout
+                let byteCount = Int(try extensionCursor.readUInt32())
+                guard byteCount >= 0 else {
+                    throw WEPuppetStaticMeshError.invalidVertexData
+                }
+                try extensionCursor.skip(count: byteCount)
+            }
+
+            let hasIndexRanges = try extensionCursor.readUInt8()
+            guard hasIndexRanges <= 1 else {
+                throw WEPuppetStaticMeshError.invalidIndexData
+            }
+            var indexRanges: [WEPuppetIndexRange] = []
+            if hasIndexRanges == 1 {
+                let byteCount = Int(try extensionCursor.readUInt32())
+                guard byteCount > 0,
+                      byteCount % 16 == 0,
+                      byteCount / 16 <= 1_000_000 else {
+                    throw WEPuppetStaticMeshError.invalidIndexData
+                }
+                indexRanges.reserveCapacity(byteCount / 16)
+                for _ in 0..<(byteCount / 16) {
+                    let boneIndex = try extensionCursor.readUInt32()
+                    let depthOffset = try extensionCursor.readUInt32()
+                    let indexStart = Int(try extensionCursor.readUInt32())
+                    let rangeIndexCount = Int(try extensionCursor.readUInt32())
+                    guard indexStart >= 0,
+                          rangeIndexCount > 0,
+                          rangeIndexCount % 3 == 0,
+                          indexStart <= indexCount,
+                          rangeIndexCount <= indexCount - indexStart else {
+                        throw WEPuppetStaticMeshError.invalidIndexData
+                    }
+                    indexRanges.append(.init(
+                        boneIndex: boneIndex,
+                        depthOffset: depthOffset,
+                        indexStart: indexStart,
+                        indexCount: rangeIndexCount
+                    ))
+                }
+            }
+
+            let maskCount = Int(try extensionCursor.readUInt32())
+            guard maskCount >= 0, maskCount <= 4_096 else {
+                throw WEPuppetStaticMeshError.invalidIndexData
+            }
+            var clippingMasks: [WEPuppetClippingMask] = []
+            clippingMasks.reserveCapacity(maskCount)
+            for _ in 0..<maskCount {
+                let id = try extensionCursor.readUInt64()
+                let texturePath = try extensionCursor.readCString()
+                let flags = try extensionCursor.readUInt32()
+                let sourceRangeIndices = try readRangeIndices(
+                    cursor: &extensionCursor,
+                    rangeCount: indexRanges.count
+                )
+                let targetRangeIndices = try readRangeIndices(
+                    cursor: &extensionCursor,
+                    rangeCount: indexRanges.count
+                )
+                guard !texturePath.isEmpty,
+                      !sourceRangeIndices.isEmpty,
+                      !targetRangeIndices.isEmpty else {
+                    throw WEPuppetStaticMeshError.invalidIndexData
+                }
+                clippingMasks.append(.init(
+                    id: id,
+                    texturePath: texturePath,
+                    flags: flags,
+                    sourceRangeIndices: sourceRangeIndices,
+                    targetRangeIndices: targetRangeIndices
+                ))
+            }
+            return (indexRanges, clippingMasks)
+        } catch {
+            // Mesh extensions are optional. Malformed or unsupported metadata must
+            // not discard a valid Puppet bind-pose mesh or its following rig.
+            return ([], [])
+        }
+    }
+
+    private static func readRangeIndices(
+        cursor: inout Cursor,
+        rangeCount: Int
+    ) throws -> [Int] {
+        let count = Int(try cursor.readUInt32())
+        guard count >= 0, count <= rangeCount else {
+            throw WEPuppetStaticMeshError.invalidIndexData
+        }
+        var result: [Int] = []
+        result.reserveCapacity(count)
+        for _ in 0..<count {
+            let index = Int(try cursor.readUInt32())
+            guard index >= 0, index < rangeCount else {
+                throw WEPuppetStaticMeshError.invalidIndexData
+            }
+            result.append(index)
+        }
+        return result
+    }
+
+    private static func parseRig(cursor: inout Cursor) throws -> WEPuppetRig {
+        guard let skeletonOffset = cursor.findHeaderOffset(prefix: "MDLS") else {
+            let nextHeader = cursor.findHeader(prefix: "MDLS") ?? "missing"
+            throw WEPuppetStaticMeshError.unsupportedSkeletonVersion(nextHeader)
+        }
+        try cursor.seek(to: skeletonOffset)
+        let skeletonHeader = try cursor.readHeader()
+        guard ["MDLS0002", "MDLS0003", "MDLS0004"].contains(skeletonHeader) else {
+            throw WEPuppetStaticMeshError.unsupportedSkeletonVersion(skeletonHeader)
+        }
+
+        _ = try cursor.readUInt32() // skeleton section end offset/size
+        let boneCount = Int(try cursor.readUInt16())
+        _ = try cursor.readUInt16()
+        guard boneCount > 0, boneCount <= 1_024 else {
+            throw WEPuppetStaticMeshError.invalidSkeletonData
+        }
+
+        var bones: [WEPuppetBone] = []
+        bones.reserveCapacity(boneCount)
+        for index in 0..<boneCount {
+            let name = try cursor.readCString()
+            _ = try cursor.readUInt32()
+            let rawParent = try cursor.readUInt32()
+            let parent: Int?
+            if rawParent == noParent {
+                parent = nil
+            } else {
+                guard rawParent < UInt32(index) else {
+                    throw WEPuppetStaticMeshError.invalidSkeletonData
+                }
+                parent = Int(rawParent)
+            }
+
+            guard try cursor.readUInt32() == 64 else {
+                throw WEPuppetStaticMeshError.invalidSkeletonData
+            }
+            var localBind: [Float] = []
+            localBind.reserveCapacity(16)
+            for _ in 0..<16 {
+                let value = try cursor.readFloat()
+                guard value.isFinite else {
+                    throw WEPuppetStaticMeshError.invalidSkeletonData
+                }
+                localBind.append(value)
+            }
+            _ = try cursor.readCString() // simulation JSON
+            bones.append(.init(
+                name: name,
+                parent: parent,
+                localBindMatrix: localBind
+            ))
+        }
+
+        // MDLS0002+ extension fields, mirrored from WPMdlParser.cpp.
+        _ = try cursor.readUInt16()
+        if try cursor.readUInt8() != 0 {
+            try cursor.skip(count: boneCount * 16 * MemoryLayout<Float>.size)
+        }
+        let unknownRecordCount = Int(try cursor.readUInt32())
+        guard unknownRecordCount <= 1_000_000 else {
+            throw WEPuppetStaticMeshError.invalidSkeletonData
+        }
+        try cursor.skip(count: unknownRecordCount * 3 * MemoryLayout<UInt32>.size)
+        _ = try cursor.readUInt32()
+        if try cursor.readUInt8() != 0 {
+            try cursor.skip(count: boneCount * (3 + 16) * MemoryLayout<Float>.size)
+        }
+        if try cursor.readUInt8() != 0 {
+            try cursor.skip(count: boneCount * MemoryLayout<UInt32>.size)
+        }
+
+        guard let animationOffset = cursor.findHeaderOffset(prefix: "MDLA") else {
+            let nextHeader = cursor.findHeader(prefix: "MDLA") ?? "missing"
+            throw WEPuppetStaticMeshError.unsupportedAnimationVersion(nextHeader)
+        }
+        let attachments = (try? parseAttachments(
+            cursor: cursor,
+            animationOffset: animationOffset,
+            boneCount: boneCount
+        )) ?? []
+        try cursor.seek(to: animationOffset)
+        let animationHeader = try cursor.readHeader()
+        guard ["MDLA0004", "MDLA0006"].contains(animationHeader) else {
+            throw WEPuppetStaticMeshError.unsupportedAnimationVersion(animationHeader)
+        }
+
+        _ = try cursor.readUInt32() // animation section end offset/size
+        let animationCount = Int(try cursor.readUInt32())
+        guard animationCount > 0, animationCount <= 1_024 else {
+            throw WEPuppetStaticMeshError.invalidAnimationData
+        }
+
+        var animations: [WEPuppetAnimation] = []
+        var animationIDs = Set<Int>()
+        animations.reserveCapacity(animationCount)
+        for _ in 0..<animationCount {
+            var animationID: Int32 = 0
+            var zeroPaddingWords = 0
+            while animationID == 0 {
+                animationID = try cursor.readInt32()
+                zeroPaddingWords += 1
+                guard zeroPaddingWords <= 1_024 else {
+                    throw WEPuppetStaticMeshError.invalidAnimationData
+                }
+            }
+            guard animationID > 0 else {
+                throw WEPuppetStaticMeshError.invalidAnimationData
+            }
+
+            _ = try cursor.readUInt32()
+            var name = try cursor.readCString()
+            if name.isEmpty { name = try cursor.readCString() }
+            let modeString = try cursor.readCString()
+            guard let mode = WEPuppetAnimationMode(rawValue: modeString.isEmpty ? "loop" : modeString) else {
+                throw WEPuppetStaticMeshError.unsupportedAnimationMode(modeString)
+            }
+            let fps = try cursor.readFloat()
+            let length = Int(try cursor.readInt32())
+            _ = try cursor.readUInt32()
+            guard fps.isFinite, fps > 0, length > 0, length <= 1_000_000 else {
+                throw WEPuppetStaticMeshError.invalidAnimationData
+            }
+
+            let animatedBoneCount = Int(try cursor.readUInt32())
+            guard animatedBoneCount == boneCount else {
+                throw WEPuppetStaticMeshError.invalidAnimationData
+            }
+            var framesByBone: [[WEPuppetBoneFrame]] = []
+            framesByBone.reserveCapacity(animatedBoneCount)
+            for _ in 0..<animatedBoneCount {
+                _ = try cursor.readInt32() // reference parser uses array order
+                let frameByteCount = Int(try cursor.readUInt32())
+                guard frameByteCount > 0, frameByteCount % 36 == 0 else {
+                    throw WEPuppetStaticMeshError.invalidAnimationData
+                }
+                let frameCount = frameByteCount / 36
+                guard frameCount >= length, frameCount <= 1_000_000 else {
+                    throw WEPuppetStaticMeshError.invalidAnimationData
+                }
+                var frames: [WEPuppetBoneFrame] = []
+                frames.reserveCapacity(frameCount)
+                for _ in 0..<frameCount {
+                    let position = try cursor.readVec3()
+                    let angle = try cursor.readVec3()
+                    let scale = try cursor.readVec3()
+                    guard position.allFinite, angle.allFinite, scale.allFinite else {
+                        throw WEPuppetStaticMeshError.invalidAnimationData
+                    }
+                    frames.append(.init(position: position, angle: angle, scale: scale))
+                }
+                framesByBone.append(frames)
+            }
+
+            // MDLA0006 optional metadata records after every animation.
+            let metadataCount = Int(try cursor.readUInt32())
+            guard metadataCount <= 1_000_000 else {
+                throw WEPuppetStaticMeshError.invalidAnimationData
+            }
+            for _ in 0..<metadataCount {
+                _ = try cursor.readFloat()
+                _ = try cursor.readCString()
+            }
+
+            guard animationIDs.insert(Int(animationID)).inserted else {
+                throw WEPuppetStaticMeshError.invalidAnimationData
+            }
+            animations.append(.init(
+                id: Int(animationID),
+                name: name,
+                mode: mode,
+                fps: fps,
+                length: length,
+                framesByBone: framesByBone
+            ))
+        }
+
+        return WEPuppetRig(
+            bones: bones,
+            attachments: attachments,
+            animations: animations
+        )
+    }
+
+    private static func parseAttachments(
+        cursor: Cursor,
+        animationOffset: Int,
+        boneCount: Int
+    ) throws -> [WEPuppetAttachment] {
+        guard let attachmentOffset = cursor.findHeaderOffset(prefix: "MDAT"),
+              attachmentOffset < animationOffset else {
+            return []
+        }
+
+        var attachmentCursor = cursor
+        try attachmentCursor.seek(to: attachmentOffset)
+        guard try attachmentCursor.readHeader() == "MDAT0001" else {
+            return []
+        }
+        _ = try attachmentCursor.readUInt32() // attachment section end offset
+        let attachmentCount = Int(try attachmentCursor.readUInt16())
+        guard attachmentCount <= 4_096 else {
+            throw WEPuppetStaticMeshError.invalidSkeletonData
+        }
+
+        var attachments: [WEPuppetAttachment] = []
+        attachments.reserveCapacity(attachmentCount)
+        for _ in 0..<attachmentCount {
+            let boneIndex = Int(try attachmentCursor.readUInt16())
+            guard boneIndex < boneCount else {
+                throw WEPuppetStaticMeshError.invalidSkeletonData
+            }
+            let name = try attachmentCursor.readCString()
+            var localMatrix: [Float] = []
+            localMatrix.reserveCapacity(16)
+            for _ in 0..<16 {
+                let value = try attachmentCursor.readFloat()
+                guard value.isFinite else {
+                    throw WEPuppetStaticMeshError.invalidSkeletonData
+                }
+                localMatrix.append(value)
+            }
+            attachments.append(.init(
+                boneIndex: boneIndex,
+                name: name,
+                localMatrix: localMatrix
+            ))
+        }
+        return attachments
+    }
+
+    private static func validateSkinning(
+        vertices: [WEPuppetStaticMeshVertex],
+        boneCount: Int
+    ) throws {
+        guard boneCount > 0 else {
+            throw WEPuppetStaticMeshError.invalidSkeletonData
+        }
+        for vertex in vertices {
+            for lane in 0..<4 {
+                let weight = vertex.blendWeights[lane]
+                guard weight.isFinite, weight >= 0 else {
+                    throw WEPuppetStaticMeshError.invalidVertexData
+                }
+                if weight > 0, vertex.blendIndices[lane] >= UInt32(boneCount) {
+                    throw WEPuppetStaticMeshError.invalidSkeletonData
+                }
+            }
+        }
+    }
+
+    private static func vertexStride(for flag: UInt32) throws -> Int {
+        var stride = 12
+        if flag & normal != 0 { stride += 12 }
+        if flag & tangent != 0 { stride += 16 }
+        if flag & extra4 != 0 { stride += 4 }
+        if flag & skinBlend != 0 { stride += 16 }
+        if flag & skinWeight != 0 { stride += 16 }
+        if flag & (uv | uv2) != 0 { stride += 8 }
+        if flag & uv2 != 0 { stride += 8 }
+        guard stride >= 20 else { throw WEPuppetStaticMeshError.invalidVertexData }
+        return stride
+    }
+
+    private struct Cursor {
+        let data: Data
+        var offset = 0
+
+        var remaining: Int { data.count - offset }
+
+        mutating func readBytes(count: Int) throws -> Data {
+            guard count >= 0, offset <= data.count - count else {
+                throw WEPuppetStaticMeshError.truncated
+            }
+            defer { offset += count }
+            return data.subdata(in: offset..<(offset + count))
+        }
+
+        mutating func skip(count: Int) throws {
+            _ = try readBytes(count: count)
+        }
+
+        mutating func seek(to newOffset: Int) throws {
+            guard newOffset >= 0, newOffset <= data.count else {
+                throw WEPuppetStaticMeshError.truncated
+            }
+            offset = newOffset
+        }
+
+        func find(_ sequence: Data) -> Int? {
+            guard !sequence.isEmpty, offset <= data.count - sequence.count else { return nil }
+            return data.range(of: sequence, options: [], in: offset..<data.count)?.lowerBound
+        }
+
+        func findHeader(prefix: String) -> String? {
+            guard let range = data.range(
+                of: Data(prefix.utf8),
+                options: [],
+                in: offset..<data.count
+            ), range.lowerBound <= data.count - 8 else { return nil }
+            return String(data: data.subdata(in: range.lowerBound..<(range.lowerBound + 8)), encoding: .ascii)
+        }
+
+        func findHeaderOffset(prefix: String) -> Int? {
+            data.range(
+                of: Data(prefix.utf8),
+                options: [],
+                in: offset..<data.count
+            )?.lowerBound
+        }
+
+        mutating func readHeader() throws -> String {
+            let bytes = try readBytes(count: 9)
+            return String(bytes: bytes.prefix(8), encoding: .ascii) ?? ""
+        }
+
+        mutating func readUInt8() throws -> UInt8 {
+            guard offset < data.count else { throw WEPuppetStaticMeshError.truncated }
+            defer { offset += 1 }
+            return data[offset]
+        }
+
+        mutating func readUInt16() throws -> UInt16 {
+            guard offset <= data.count - 2 else { throw WEPuppetStaticMeshError.truncated }
+            let b0 = UInt16(data[offset])
+            let b1 = UInt16(data[offset + 1])
+            offset += 2
+            return b0 | (b1 << 8)
+        }
+
+        mutating func readUInt32() throws -> UInt32 {
+            guard offset <= data.count - 4 else { throw WEPuppetStaticMeshError.truncated }
+            let b0 = UInt32(data[offset])
+            let b1 = UInt32(data[offset + 1])
+            let b2 = UInt32(data[offset + 2])
+            let b3 = UInt32(data[offset + 3])
+            offset += 4
+            return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+        }
+
+        mutating func readUInt64() throws -> UInt64 {
+            let low = UInt64(try readUInt32())
+            let high = UInt64(try readUInt32())
+            return low | (high << 32)
+        }
+
+        mutating func readInt32() throws -> Int32 {
+            Int32(bitPattern: try readUInt32())
+        }
+
+        mutating func readFloat() throws -> Float {
+            Float(bitPattern: try readUInt32())
+        }
+
+        mutating func readVec3() throws -> SIMD3<Float> {
+            SIMD3<Float>(try readFloat(), try readFloat(), try readFloat())
+        }
+
+        mutating func readCString() throws -> String {
+            let start = offset
+            while offset < data.count, data[offset] != 0 {
+                offset += 1
+            }
+            guard offset < data.count else { throw WEPuppetStaticMeshError.truncated }
+            let value = String(data: data.subdata(in: start..<offset), encoding: .utf8) ?? ""
+            offset += 1
+            return value
+        }
+    }
+}
+
+public enum WEPuppetAnimationRuntimeError: Error, Equatable, Sendable {
+    case missingRig
+    case missingLayers
+    case unsupportedLayerFeatures
+    case missingAnimation(Int)
+    case unsupportedMode(WEPuppetAnimationMode)
+    case invalidBindMatrix
+    case invalidBlendIndex(UInt32)
+}
+
+public enum WEPuppetAttachmentPose {
+    /// Computes bind-pose attachment translations in Puppet model space.
+    /// Wallpaper Engine adds this translation to the attached child's local
+    /// origin before normal parent scene-node composition.
+    public static func bindTranslations(
+        for rig: WEPuppetRig
+    ) -> [String: SIMD3<Float>] {
+        var combined: [simd_float4x4] = []
+        combined.reserveCapacity(rig.bones.count)
+        for bone in rig.bones {
+            guard let local = matrix(fromColumnMajorValues: bone.localBindMatrix) else {
+                return [:]
+            }
+            combined.append(bone.parent.map { combined[$0] * local } ?? local)
+        }
+        return translations(
+            attachments: rig.attachments,
+            combinedBoneMatrices: combined
+        )
+    }
+
+    static func translations(
+        attachments: [WEPuppetAttachment],
+        combinedBoneMatrices: [simd_float4x4]
+    ) -> [String: SIMD3<Float>] {
+        var result: [String: SIMD3<Float>] = [:]
+        result.reserveCapacity(attachments.count)
+        for attachment in attachments where result[attachment.name] == nil {
+            guard !attachment.name.isEmpty,
+                  combinedBoneMatrices.indices.contains(attachment.boneIndex),
+                  let local = matrix(
+                    fromColumnMajorValues: attachment.localMatrix
+                  ) else {
+                continue
+            }
+            let transform = combinedBoneMatrices[attachment.boneIndex] * local
+            let translation = SIMD3<Float>(
+                transform.columns.3.x,
+                transform.columns.3.y,
+                transform.columns.3.z
+            )
+            guard translation.allFinite else { continue }
+            result[attachment.name] = translation
+        }
+        return result
+    }
+
+    private static func matrix(
+        fromColumnMajorValues values: [Float]
+    ) -> simd_float4x4? {
+        guard values.count == 16, values.allSatisfy(\.isFinite) else {
+            return nil
+        }
+        return simd_float4x4(columns: (
+            SIMD4<Float>(values[0], values[1], values[2], values[3]),
+            SIMD4<Float>(values[4], values[5], values[6], values[7]),
+            SIMD4<Float>(values[8], values[9], values[10], values[11]),
+            SIMD4<Float>(values[12], values[13], values[14], values[15])
+        ))
+    }
+}
+
+/// Pure CPU mirror of the KDE/WPPuppet bind, interpolation, blend, and skinning
+/// semantics. Metal ownership stays outside this type so the runtime remains
+/// deterministic and directly testable by the SPM harness.
+public final class WEPuppetAnimator {
+    private struct LayerState {
+        let authoring: WEPuppetAnimationLayer
+        var time: Double
+    }
+
+    private struct ActiveLayer {
+        let index: Int
+        let animation: WEPuppetAnimation
+        let rawBlend: Float
+        let preparedBlend: Float
+        let interpolation: (a: Int, b: Int, t: Float)
+    }
+
+    private let vertices: [WEPuppetStaticMeshVertex]
+    private let rig: WEPuppetRig
+    private let animationsByID: [Int: WEPuppetAnimation]
+    private let inverseBindMatrices: [simd_float4x4]
+    private var layers: [LayerState]
+    private var currentCombinedBoneMatrices: [simd_float4x4]
+    public private(set) var deformedPositions: [SIMD3<Float>]
+
+    public init(mesh: WEPuppetStaticMesh, layers: [WEPuppetAnimationLayer]) throws {
+        guard let rig = mesh.rig else {
+            throw WEPuppetAnimationRuntimeError.missingRig
+        }
+        guard !layers.isEmpty else {
+            throw WEPuppetAnimationRuntimeError.missingLayers
+        }
+        guard layers.allSatisfy({ !$0.additive && !$0.blendIn && !$0.blendOut }) else {
+            throw WEPuppetAnimationRuntimeError.unsupportedLayerFeatures
+        }
+
+        var animationsByID: [Int: WEPuppetAnimation] = [:]
+        for animation in rig.animations {
+            animationsByID[animation.id] = animation
+        }
+        for layer in layers {
+            guard let animationID = layer.resolvedAnimationID(),
+                  let animation = animationsByID[animationID] else {
+                throw WEPuppetAnimationRuntimeError.missingAnimation(
+                    layer.resolvedAnimationID() ?? 0
+                )
+            }
+            guard animation.mode == .loop else {
+                throw WEPuppetAnimationRuntimeError.unsupportedMode(animation.mode)
+            }
+        }
+
+        var combinedBind: [simd_float4x4] = []
+        var inverseBind: [simd_float4x4] = []
+        combinedBind.reserveCapacity(rig.bones.count)
+        inverseBind.reserveCapacity(rig.bones.count)
+        for bone in rig.bones {
+            guard let local = Self.matrix(fromColumnMajorValues: bone.localBindMatrix) else {
+                throw WEPuppetAnimationRuntimeError.invalidBindMatrix
+            }
+            let combined = bone.parent.map { combinedBind[$0] * local } ?? local
+            let inverse = simd_inverse(combined)
+            guard Self.isFinite(combined), Self.isFinite(inverse) else {
+                throw WEPuppetAnimationRuntimeError.invalidBindMatrix
+            }
+            combinedBind.append(combined)
+            inverseBind.append(inverse)
+        }
+
+        for vertex in mesh.vertices {
+            for lane in 0..<4 where vertex.blendWeights[lane] > 0 {
+                let index = vertex.blendIndices[lane]
+                guard index < UInt32(rig.bones.count) else {
+                    throw WEPuppetAnimationRuntimeError.invalidBlendIndex(index)
+                }
+            }
+        }
+
+        self.vertices = mesh.vertices
+        self.rig = rig
+        self.animationsByID = animationsByID
+        self.inverseBindMatrices = inverseBind
+        self.layers = layers.map { LayerState(authoring: $0, time: 0) }
+        self.currentCombinedBoneMatrices = combinedBind
+        self.deformedPositions = mesh.vertices.map(\.position)
+    }
+
+    public var boneCount: Int { rig.bones.count }
+    public var animationIDs: [Int] { rig.animations.map(\.id).sorted() }
+
+    public func attachmentTranslations() -> [String: SIMD3<Float>] {
+        WEPuppetAttachmentPose.translations(
+            attachments: rig.attachments,
+            combinedBoneMatrices: currentCombinedBoneMatrices
+        )
+    }
+
+    @discardableResult
+    public func advance(
+        deltaTime: TimeInterval,
+        overrides: [String: WESceneSettingValue] = [:]
+    ) -> [SIMD3<Float>] {
+        var resolved: [(index: Int, animation: WEPuppetAnimation, blend: Float)] = []
+        resolved.reserveCapacity(layers.count)
+
+        for index in layers.indices {
+            let authoring = layers[index].authoring
+            guard authoring.resolvedVisible(overrides: overrides),
+                  let animationID = authoring.resolvedAnimationID(overrides: overrides),
+                  let animation = animationsByID[animationID],
+                  animation.mode == .loop else { continue }
+            let rate = authoring.resolvedRate(overrides: overrides)
+            if deltaTime.isFinite, rate.isFinite {
+                layers[index].time += deltaTime * Double(rate)
+            }
+            resolved.append((
+                index: index,
+                animation: animation,
+                blend: authoring.resolvedBlend(overrides: overrides)
+            ))
+        }
+
+        let totalBlend = resolved.reduce(Float.zero) { $0 + $1.blend }
+        var globalBlend: Float = 1
+        var preparedByIndex: [Int: Float] = [:]
+        preparedByIndex.reserveCapacity(resolved.count)
+        for layer in resolved.reversed() {
+            let prepared: Float
+            if totalBlend > 1 {
+                prepared = layer.blend / totalBlend
+                globalBlend = 0
+            } else {
+                prepared = globalBlend * layer.blend
+                globalBlend = max(globalBlend * (1 - layer.blend), 0)
+            }
+            preparedByIndex[layer.index] = prepared
+        }
+
+        var active: [ActiveLayer] = []
+        active.reserveCapacity(resolved.count)
+        for layer in resolved {
+            active.append(ActiveLayer(
+                index: layer.index,
+                animation: layer.animation,
+                rawBlend: layer.blend,
+                preparedBlend: preparedByIndex[layer.index] ?? 0,
+                interpolation: Self.loopInterpolation(
+                    time: layers[layer.index].time,
+                    animation: layer.animation
+                )
+            ))
+        }
+
+        var animatedCombined = Array(
+            repeating: matrix_identity_float4x4,
+            count: rig.bones.count
+        )
+        let identityQuaternion = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 0, 1))
+
+        for boneIndex in rig.bones.indices {
+            let bone = rig.bones[boneIndex]
+            let bindTranslation = SIMD3<Float>(
+                bone.localBindMatrix[12],
+                bone.localBindMatrix[13],
+                bone.localBindMatrix[14]
+            )
+            var translation = bindTranslation * globalBlend
+            var scale = SIMD3<Float>(repeating: globalBlend)
+            var rotation = identityQuaternion
+
+            for layer in active {
+                let frames = layer.animation.framesByBone[boneIndex]
+                let base = frames[0]
+                let frameA = frames[layer.interpolation.a]
+                let frameB = frames[layer.interpolation.b]
+                let t = layer.interpolation.t
+
+                let baseQuaternion = Self.quaternion(fromEuler: base.angle)
+                let quaternionA = Self.quaternion(fromEuler: frameA.angle)
+                let quaternionB = Self.quaternion(fromEuler: frameB.angle)
+                let deltaA = simd_mul(quaternionA, baseQuaternion.inverse)
+                let deltaB = simd_mul(quaternionB, baseQuaternion.inverse)
+                let delta = simd_slerp(deltaA, deltaB, t)
+                let blendedDelta = simd_slerp(identityQuaternion, delta, layer.rawBlend)
+                let blendedBase = simd_slerp(
+                    identityQuaternion,
+                    baseQuaternion,
+                    layer.preparedBlend
+                )
+                rotation = simd_mul(rotation, simd_mul(blendedDelta, blendedBase))
+
+                let positionDelta = simd_mix(
+                    frameA.position - base.position,
+                    frameB.position - base.position,
+                    SIMD3<Float>(repeating: t)
+                )
+                translation += layer.preparedBlend * base.position
+                    + layer.rawBlend * positionDelta
+
+                let scaleDelta = simd_mix(
+                    frameA.scale - base.scale,
+                    frameB.scale - base.scale,
+                    SIMD3<Float>(repeating: t)
+                )
+                scale += layer.preparedBlend * base.scale
+                    + layer.rawBlend * scaleDelta
+            }
+
+            rotation = simd_slerp(rotation, identityQuaternion, globalBlend)
+            let local = Self.translationMatrix(translation)
+                * simd_float4x4(rotation)
+                * Self.scaleMatrix(scale)
+            animatedCombined[boneIndex] = bone.parent.map {
+                animatedCombined[$0] * local
+            } ?? local
+        }
+        currentCombinedBoneMatrices = animatedCombined
+
+        let skinMatrices = zip(animatedCombined, inverseBindMatrices).map(*)
+        for vertexIndex in vertices.indices {
+            let vertex = vertices[vertexIndex]
+            let bind = SIMD4<Float>(vertex.position, 1)
+            var skinned = SIMD4<Float>.zero
+            var weightSum: Float = 0
+            for lane in 0..<4 {
+                let weight = vertex.blendWeights[lane]
+                guard weight > 0 else { continue }
+                skinned += (skinMatrices[Int(vertex.blendIndices[lane])] * bind) * weight
+                weightSum += weight
+            }
+            deformedPositions[vertexIndex] = weightSum > 0
+                ? SIMD3<Float>(skinned.x, skinned.y, skinned.z)
+                : vertex.position
+        }
+        return deformedPositions
+    }
+
+    private static func loopInterpolation(
+        time: TimeInterval,
+        animation: WEPuppetAnimation
+    ) -> (a: Int, b: Int, t: Float) {
+        let maxTime = Double(animation.length) / Double(animation.fps)
+        var current = maxTime > 0 ? time.truncatingRemainder(dividingBy: maxTime) : 0
+        if current < 0 { current += maxTime }
+        let frame = current * Double(animation.fps)
+        let a = Int(frame) % animation.length
+        let b = (a + 1) % animation.length
+        return (a, b, Float(frame - Double(a)))
+    }
+
+    private static func quaternion(fromEuler euler: SIMD3<Float>) -> simd_quatf {
+        let qx = simd_quatf(angle: euler.x, axis: SIMD3<Float>(1, 0, 0))
+        let qy = simd_quatf(angle: euler.y, axis: SIMD3<Float>(0, 1, 0))
+        let qz = simd_quatf(angle: euler.z, axis: SIMD3<Float>(0, 0, 1))
+        return simd_mul(simd_mul(qz, qy), qx)
+    }
+
+    private static func matrix(fromColumnMajorValues values: [Float]) -> simd_float4x4? {
+        guard values.count == 16, values.allSatisfy(\.isFinite) else { return nil }
+        return simd_float4x4(columns: (
+            SIMD4<Float>(values[0], values[1], values[2], values[3]),
+            SIMD4<Float>(values[4], values[5], values[6], values[7]),
+            SIMD4<Float>(values[8], values[9], values[10], values[11]),
+            SIMD4<Float>(values[12], values[13], values[14], values[15])
+        ))
+    }
+
+    private static func translationMatrix(_ value: SIMD3<Float>) -> simd_float4x4 {
+        simd_float4x4(columns: (
+            SIMD4<Float>(1, 0, 0, 0),
+            SIMD4<Float>(0, 1, 0, 0),
+            SIMD4<Float>(0, 0, 1, 0),
+            SIMD4<Float>(value, 1)
+        ))
+    }
+
+    private static func scaleMatrix(_ value: SIMD3<Float>) -> simd_float4x4 {
+        simd_float4x4(columns: (
+            SIMD4<Float>(value.x, 0, 0, 0),
+            SIMD4<Float>(0, value.y, 0, 0),
+            SIMD4<Float>(0, 0, value.z, 0),
+            SIMD4<Float>(0, 0, 0, 1)
+        ))
+    }
+
+    private static func isFinite(_ matrix: simd_float4x4) -> Bool {
+        for column in 0..<4 {
+            for row in 0..<4 where !matrix[column][row].isFinite {
+                return false
+            }
+        }
+        return true
+    }
+}
+
+private extension SIMD3 where Scalar == Float {
+    var allFinite: Bool { x.isFinite && y.isFinite && z.isFinite }
+}

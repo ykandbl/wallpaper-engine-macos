@@ -1,0 +1,44 @@
+# IDE / OS state
+.DS_Store
+Thumbs.db
+xcuserdata/
+*.xcuserstate
+.vscode/
+.idea/
+
+# Local tool output
+.build/
+.swiftpm/
+DerivedData/
+build/
+*.log
+*.profraw
+*.dSYM/
+*.xcresult/
+*.app/
+*.dmg
+*.zip
+*.tar.gz
+
+# Personal signing identities and local environments
+.env
+.env.*
+*.p12
+*.p8
+*.pem
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+
+# User-provided runtime files (Assets.xcassets is part of the app)
+assets/
+Assets/
+Wallpapers/
+workshop/
+*.pkg
+*.tex
+*.failed.glsl
+*.mp4
+*.mov
+*.webm

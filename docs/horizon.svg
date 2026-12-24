@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 354" width="1280" height="354" role="img" aria-labelledby="title">
+  <title id="title">Wallpaper Engine for macOS — Native scene renderer</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="0.35">
+      <stop stop-color="#090f28"/><stop offset=".47" stop-color="#20265c"/><stop offset=".82" stop-color="#6144a0"/><stop offset="1" stop-color="#3556a6"/>
+    </linearGradient>
+    <radialGradient id="gold">
+      <stop stop-color="#ffe7a7"/><stop offset=".25" stop-color="#ff9782" stop-opacity=".83"/><stop offset=".62" stop-color="#ee68a7" stop-opacity=".39"/><stop offset="1" stop-color="#e067c9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fffbd9"/><stop offset=".6" stop-color="#ffcf9b"/><stop offset="1" stop-color="#ff979c"/>
+    </linearGradient>
+    <linearGradient id="land" x2=".93" y2=".15">
+      <stop stop-color="#42246f"/><stop offset=".58" stop-color="#392877"/><stop offset=".79" stop-color="#724dba"/><stop offset="1" stop-color="#459ccd"/>
+    </linearGradient>
+    <linearGradient id="sea" x2="1" y2="0">
+      <stop stop-color="#0b112e"/><stop offset=".53" stop-color="#1b2253"/><stop offset="1" stop-color="#113669"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1280" height="354" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0H1280V354H0z"/>
+    <ellipse fill="url(#gold)" cx="963" cy="218" rx="400" ry="340"/>
+    <g fill="none" stroke="#f8d8ff" stroke-width="1">
+      <circle cx="966" cy="184" r="143" opacity=".35"/><circle cx="966" cy="184" r="161" opacity=".19"/>
+      <ellipse cx="966" cy="184" rx="338" ry="94" transform="rotate(-22 966 184)" opacity=".32"/>
+    </g>
+    <circle fill="url(#sun)" cx="966" cy="184" r="102"/>
+    <g fill="#fffbf5">
+      <circle cx="707" cy="65" r="1.4"/><circle cx="602" cy="121" r="1.7"/><circle cx="753" cy="161" r="1.2"/>
+      <circle cx="1118" cy="62" r="2"/><circle cx="1193" cy="123" r="1"/><circle cx="1227" cy="37" r="1.3"/>
+      <path d="M792 90l2 8 8 2-8 2-2 8-2-8-8-2 8-2zM1143 94l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
+    </g>
+    <path d="M512 347Q700 167 794 196T1010 212T1270 108L1320 350Z" fill="#c67aca" opacity=".8"/>
+    <path d="M370 354C600 337 633 143 831 217S1105 224 1280 102V354Z" fill="url(#land)"/>
+    <path d="M620 345C835 340 1038 127 1280 152V356Z" fill="#354090"/>
+    <path d="M570 325C802 188 865 360 1098 220Q1214 149 1280 164V354H570Z" fill="#206496"/>
+    <path d="M600 314Q801 186 995 275T1280 209V354H600Z" fill="#24306e"/>
+    <path d="M0 309C255 356 362 250 575 300S809 350 1031 286Q1187 240 1280 269V354H0Z" fill="url(#sea)"/>
+    <g fill="none" stroke="#78f7ef" stroke-linecap="round">
+      <path d="M581 332C812 403 1078 201 1280 238" opacity=".72" stroke-width="2"/>
+      <path d="M740 343C920 346 1122 196 1280 216" opacity=".5"/>
+      <path d="M860 363C1030 326 1140 289 1280 284" opacity=".37"/>
+    </g>
+    <g font-family="Helvetica Neue,Helvetica,Arial,sans-serif" fill="#fafaff">
+      <path d="M74 75h11l10-16 13 24 10-14h13" stroke="#86f8ed" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+      <text x="148" y="79" fill="#9df3ef" font-size="18" font-weight="600" letter-spacing="3">NATIVE SCENE RENDERER</text>
+      <text x="68" y="165" font-weight="700" font-size="70" letter-spacing="-2.6">Wallpaper Engine</text>
+      <text x="68" y="246" font-weight="700" font-size="68" letter-spacing="-2.4">for macOS</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,1 @@
+../../../Wallpaper Engine for macOS/Services/Scene/Texture/WETextureError.swift
