@@ -45,7 +45,7 @@ public enum ShaderTranspileError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .toolNotFound(let tool):
-            return "Shader tool not found: \(tool). Install via: brew install glslang spirv-cross"
+            return "Shader tool not found: \(tool). Reinstall the complete app or check the source build instructions."
         case .glslangFailed(let material, let stage, let sourcePath, let stdout, let stderr, let cacheKey):
             // Prefer stdout because that's where glslangValidator writes its
             // GLSL diagnostics. Fall back to stderr only when stdout is empty.

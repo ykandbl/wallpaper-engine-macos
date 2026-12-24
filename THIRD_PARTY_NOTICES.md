@@ -22,6 +22,6 @@ The particle noise code uses the simplex and gradient noise work of Stefan Gusta
 
 ## External components
 
-- Shader translation invokes [Khronos glslang](https://github.com/KhronosGroup/glslang) and [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) as separately installed command-line programs.
+- Shader translation invokes [Khronos glslang](https://github.com/KhronosGroup/glslang) and [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) as separate command-line programs. Starting with 0.5.4, arm64 distribution builds include static builds of glslang 16.3.0 (GLSL, without optional SPIRV-Tools) and SPIRV-Cross vulkan-sdk-1.4.350.0. Their upstream license texts are under `Contents/Resources/ShaderLicenses` in the app. See [the build script](scripts/build-tools.sh) for exact sources, checksums and options.
 - AppKit, SwiftUI, Metal, AVFoundation, WebKit, JavaScriptCore and Core Audio are supplied by Apple platforms.
-- Wallpaper Engine is a separate product. This community project does not include its shared resources or Workshop content. The application license does not cover projects and resources you import.
+- Wallpaper Engine is a separate product. This community project does not include its shared resources or Workshop project files. The application license does not cover projects and resources you import.

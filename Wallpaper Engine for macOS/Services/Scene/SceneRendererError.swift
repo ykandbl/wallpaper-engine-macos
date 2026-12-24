@@ -57,7 +57,7 @@ public enum SceneRendererError: Error, LocalizedError {
         case .assetsPathNotConfigured:
             return "未配置 Wallpaper Engine 资源路径。请在设置中指定 assets 文件夹。"
         case .shaderToolsNotInstalled:
-            return "着色器工具未安装。请运行: brew install glslang spirv-cross"
+            return "缺少着色器工具。请重新安装完整应用，或查看源码构建说明。"
         case .effectLoadFailed(let id, let name, let reason):
             return "Effect 加载失败 (object \(id), '\(name)'): \(reason)"
         case .uniformBufferError(let shader, let reason):

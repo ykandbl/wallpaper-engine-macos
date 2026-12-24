@@ -5,7 +5,9 @@
 </p>
 
 <h1 align="center">Wallpaper Engine for macOS</h1>
-<p align="center">在 Mac 上直接运行 Windows 版 Wallpaper Engine 的原版场景壁纸，用 Metal 实时渲染。</p>
+<p align="center">在 Mac 上直接运行 Wallpaper Engine 的场景壁纸。</p>
+<a id="download"></a>
+<p align="center"><a href="https://github.com/ykandbl/wallpaper-engine-macos/releases/latest"><strong>↓ 下载 Apple 芯片版</strong></a> &nbsp;·&nbsp; macOS 13+ &nbsp;·&nbsp; arm64 ZIP</p>
 <a id="demos"></a>
 <table>
   <tr>
@@ -26,46 +28,28 @@
     </td>
   </tr>
 </table>
-<p align="center"><sub>三张场景壁纸均逐帧录自 Apple M4 上的 Metal 渲染器。鼠标轨迹为回放，频谱随场景自带的音乐变化。GIF 无声。</sub></p>
+<p align="center"><sub>在 Apple M4 上录制。中间的演示回放了鼠标轨迹，右侧的频谱跟随壁纸配乐变化。</sub></p>
 
 <p align="center"><kbd>macOS 13+</kbd> &nbsp; <kbd>Swift</kbd> &nbsp; <kbd>Metal</kbd> &nbsp; <kbd>Core Audio</kbd> &nbsp; <kbd>JavaScriptCore</kbd> &nbsp; <a href="LICENSE"><kbd>GPL v3</kbd></a></p>
 <p align="center">
-  <a href="#demos">场景实录</a> &nbsp;·&nbsp; <a href="#features">渲染能力</a> &nbsp;·&nbsp; <a href="#start">运行场景</a> &nbsp;·&nbsp; <a href="#assets">Windows 资源</a> &nbsp;·&nbsp; <a href="#dev">构建与测试</a> &nbsp;·&nbsp; <a href="#credits">致谢</a>
+  <a href="#demos">场景实录</a> &nbsp;·&nbsp; <a href="#start">运行场景</a> &nbsp;·&nbsp; <a href="#assets">Windows 资源</a> &nbsp;·&nbsp; <a href="#features">渲染能力</a> &nbsp;·&nbsp; <a href="#dev">构建与测试</a> &nbsp;·&nbsp; <a href="#credits">致谢</a>
 </p>
 
-## 我们做到了什么
-
-**Wallpaper Engine for macOS 是一个非官方开源移植项目**。我们用 Swift 和 Metal 在 macOS 上重新实现了 Windows 版 Wallpaper Engine 的场景渲染器。把已从 Steam 创意工坊下载的壁纸项目复制到 Mac，就能直接读取 `scene.pkg` 或展开的 `scene.json`，保留原有的实时交互，无需先录成视频。在我们测试过的 Windows 场景壁纸中，大多数已经能在 macOS 上实时渲染。
-
-试着在支持交互的壁纸上移动鼠标：光点沿着指针轨迹散开，远处的山和近处的树以不同的幅度移动。播放音乐时，频谱条跟着节奏跳动。每一帧，渲染器都会把指针位置、音频频谱和时间传给场景，具体效果由壁纸作者设计。
+这是 Wallpaper Engine 的非官方开源移植版。我们用 Swift 和 Metal 把 Windows 版 Wallpaper Engine 的场景渲染器移植到了 macOS。在我们测试过的 Steam 创意工坊壁纸中，大多数场景都能实时渲染，保留了原作的鼠标拖尾、视差和音乐律动。
 
 同一个壁纸库还支持[视频壁纸、静态图片壁纸和 Web 壁纸](#other-wallpapers)。
 
-<a id="features"></a>
-## 场景如何动起来
-
-| 能力 | 在 Mac 上的表现 |
-| :--- | :--- |
-| **粒子系统** | 模拟粒子的发射、运动、旋转、涡流和淡出，支持子粒子与拖尾。可在壁纸预览面板调整粒子数量、大小、寿命和速度。 |
-| **鼠标粒子拖尾与视差** | 把指针位置映射到场景坐标，让新粒子在指针附近生成。旧粒子继续运动、消散，形成拖尾。不同深度的图层各自响应视差。 |
-| **系统音频捕获与频谱** | 用 Core Audio 捕获 Mac 正在播放的声音，通过 FFT 得到 16、32、64 段频谱，供着色器和脚本驱动音频条、光效等动画。 |
-| **材质与多遍特效** | 加载纹理、材质和图层，将 GLSL 经 SPIR-V 转为 Metal 着色器，按场景定义的顺序完成多遍渲染与混合。 |
-| **场景脚本与自定义属性** | 通过 JavaScriptCore 更新动态文字和图层属性。作者开放的颜色、开关和滑块可以直接在 Mac 上调整。 |
-
-想看具体实现？从[场景加载](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneLoader.swift)进入[渲染循环](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneRenderer.swift)，再看[粒子模拟](Wallpaper%20Engine%20for%20macOS/Services/Scene/Particles/WEParticleSimulator.swift)和[音频频谱](Wallpaper%20Engine%20for%20macOS/Services/Scene/Audio/WEAudioSpectrumComputation.swift)。
-
 <a id="start"></a>
-## 在 Mac 上运行第一张场景壁纸
+## 安装和导入壁纸
 
-1. **准备渲染工具。** 安装下方的[着色器工具](#tools)。用完整的 Xcode 打开 `Wallpaper Engine for macOS.xcodeproj`，选择 **Wallpaper Engine for macOS → My Mac**，按 <kbd>⌘</kbd> <kbd>R</kbd>。
-2. **准备场景。** 把自己的场景壁纸文件夹完整复制到 Mac。若它引用了共享材质或着色器，先[配置 Windows 版 `assets`](#assets)。
-3. **导入项目。** 选择 **文件 → 导入 → 单个壁纸**（<kbd>⌘</kbd> <kbd>I</kbd>），打开直接包含 `project.json` 的文件夹，再在壁纸库里选中它。场景可以运行脚本，请使用可信来源的项目。
-4. **试试交互。** 如果作者提供了鼠标特效开关，打开后移动指针。对于支持音频响应的场景，首次使用时允许系统音频捕获（macOS 14.2+）。在 **设置 → 通用 → 音频可视化输入音量** 中可以调整反应强度，不会改变扬声器音量。
+1. 从[最新版](https://github.com/ykandbl/wallpaper-engine-macos/releases/latest)下载以 `arm64.zip` 结尾的文件。解压后，把 **Wallpaper Engine for macOS** 拖进「应用程序」。渲染工具已经内置。
+2. 把从 Steam 创意工坊下载的壁纸文件夹完整复制到 Mac。首次启动时，可以先跳过 [Windows 资源设置](#assets)。
+3. 按 <kbd>⌘</kbd> <kbd>I</kbd>，选择包含 `project.json` 的文件夹。导入后，在壁纸库里点一下这张壁纸就能使用。
 
 <details>
-<summary><strong>应该选哪个文件夹？</strong></summary>
+<summary>导入时该选哪个文件夹？</summary>
 
-选择下面的 `Aurora/`，不要单独选择 `scene.pkg`。打包场景的 `scene.json` 通常在包内，不必解包或改写项目描述。
+以这张壁纸为例，选中整个 `Aurora` 文件夹即可。
 
 ```text
 Aurora/
@@ -74,62 +58,51 @@ Aurora/
 └── preview.jpg
 ```
 
-```json
-{
-  "title": "Aurora",
-  "type": "scene",
-  "file": "scene.json",
-  "preview": "preview.jpg"
-}
-```
-
 </details>
 
 <a id="assets"></a>
-## 为场景配置 Windows 版资源
+## 哪些壁纸需要 Windows 版的 assets？
 
-**只有引用共享资源的场景才需要这一步。** 渲染器先查找壁纸自带的文件，找不到时才从你指定的 `assets` 目录读取。
+有些作者会直接使用 Wallpaper Engine 自带的材质和特效。如果壁纸已经能正常显示，可以跳过这一步。遇到缺图或特效不显示时，再把这些资源复制到 Mac 上。多张壁纸可以共用同一份。
 
-1. **在 Windows 上找到原目录。** 在 Steam 库中右键 Wallpaper Engine → **管理 → 浏览本地文件**。默认安装位置通常是：
-   ```text
-   C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\assets
-   ```
-   如果游戏库在其他盘，以 Steam 打开的目录为准。
-2. **复制整个 `assets` 文件夹。** 从你自己的 Windows 版安装目录复制到 Mac 上的固定位置，例如 `~/Pictures/Wallpaper Engine/assets/`。保留 `shaders/`、`materials/`、`effects/` 等子目录的原有层级。它不是创意工坊的单个壁纸目录，也不是 Xcode 的 `Assets.xcassets`。共享资源由你在本地提供，请放在仓库之外。
-3. **在 Mac 上指定路径。** 打开 **设置 → 通用 → 场景渲染器 → Wallpaper Engine 资源路径 → 浏览…**，选中 `assets` 或直接包含它的上一层目录，点 **好** 保存。应用会检查 `shaders/` 是否可读，并重新加载当前场景。
+1. 在 Windows 上打开 Steam 库，右键点击 **Wallpaper Engine**，选择 **管理 → 浏览本地文件**。
+2. 把里面的 `assets` 文件夹整个复制到 Mac，比如放到 `~/Pictures/Wallpaper Engine/assets/`。
+3. 在首次启动的欢迎页点「浏览…」，选择刚复制的 `assets` 文件夹。以后也可以在 **设置 → 通用 → 场景渲染器 → Wallpaper Engine 资源路径** 里更改。
+
+<details>
+<summary>打开应用或导入壁纸时遇到问题？</summary>
+
+- **macOS 提示无法验证开发者**：当前版本使用临时签名，尚未通过 Apple 公证。
+- **选不了资源文件夹**：打开 `assets` 看看里面有没有 `shaders/`。如果移动过文件夹，重新选一次路径。
+- **只有一张壁纸缺图**：检查这张壁纸的文件有没有复制完整。只要能看到 `project.json` 和 `scene.pkg`，就可以直接导入文件夹，无需解包。
+
+</details>
+
+<a id="other-wallpapers"></a>
+## 图片、视频和网页壁纸
+
+- **静态图片壁纸**：选择 **文件 → 导入 → 导入图片文件**，直接打开 PNG、JPEG、HEIC、HEIF 或 WebP，无需创建项目。
+- **视频和网页壁纸**：和场景壁纸一样，按 <kbd>⌘</kbd> <kbd>I</kbd> 导入包含 `project.json` 的文件夹。
+
+<a id="features"></a>
+## 鼠标和音乐互动
+
+**粒子和视差**　移动鼠标时，光点会沿着指针的轨迹慢慢散开，前景和背景也会错开移动。具体效果取决于壁纸本身。你可以在预览面板里调整粒子的数量、大小、速度和寿命。
+
+**音乐律动**　播放音乐，选一张带频谱的壁纸，首次使用时允许应用捕获系统音频（macOS 14.2 及以上）。在 **设置 → 通用** 里调节 **音频可视化输入音量**，可以改变频谱的跳动幅度，不影响播放音量。
 
 <a id="tools"></a>
-### 准备着色器工具
+<a id="dev"></a>
+<details>
+<summary><strong>开发者：从源码构建、测试和打包</strong></summary>
 
-渲染需要转换 GLSL 的场景时，还要安装 [glslang](https://github.com/KhronosGroup/glslang) 和 [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)。通过 Homebrew 安装并确认两个命令均能输出路径：
+用 Xcode（含 macOS 14.2 或更新的 SDK）打开 `Wallpaper Engine for macOS.xcodeproj`。本地开发需要安装两个着色器工具：
 
 ```sh
 brew install glslang spirv-cross
 command -v glslangValidator
 command -v spirv-cross
 ```
-
-<details>
-<summary><strong>场景缺图、黑屏，或资源目录选不上？</strong></summary>
-
-- **无法选中目录**：确认所选目录下有可读的 `shaders/`，不要直接选择 `shaders` 本身。移动资源后重新浏览并保存。
-- **只有某个场景缺图**：确认该项目的 `scene.pkg` 或展开的场景文件齐全；不要用共享资源目录代替壁纸项目。
-- **找不到着色器工具**：检查上面两个命令的输出，安装后重新打开应用。外接盘上的资源还需要保持挂载。
-
-</details>
-
-<a id="other-wallpapers"></a>
-## 其他壁纸的导入方式
-
-- **静态图片壁纸**：选择 **文件 → 导入 → 导入图片文件**，直接打开 PNG、JPEG、HEIC、HEIF 或 WebP，无需创建项目。
-- **视频壁纸和 Web 壁纸**：选择 **文件 → 导入 → 单个壁纸**，打开包含 `project.json` 的项目文件夹。导入视频时选整个文件夹，而不是单独的 `.mp4` 文件。
-
-这三种壁纸都不需要场景渲染器的着色器工具或 Windows 版共享 `assets`。
-
-<a id="dev"></a>
-## 构建与测试
-
-最低部署目标为 **macOS 13**。请使用带 macOS 14.2 或更高版本 SDK 的完整 Xcode。工程默认采用本地签名，不需要指定开发团队。也可以在仓库根目录运行：
 
 ```sh
 xcodebuild -project "Wallpaper Engine for macOS.xcodeproj" \
@@ -139,16 +112,27 @@ xcodebuild -project "Wallpaper Engine for macOS.xcodeproj" \
 swift test --package-path WallpaperEngineMacTests
 ```
 
-SwiftPM 测试直接引用应用源码，请保留相对符号链接。默认测试使用合成数据，缺少本地素材时会跳过对应的集成用例。想用自己的场景验证渲染器，请看[测试指南](WallpaperEngineMacTests/README.md)。
+在仓库根目录运行上面的命令。要用自己的场景做集成测试，请看[测试指南](WallpaperEngineMacTests/README.md)。渲染器直接读取 `scene.pkg` 或展开的 `scene.json`，将 GLSL 转换为 Metal 着色器，并用 JavaScriptCore 运行场景脚本。
+
+[场景加载](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneLoader.swift) · [渲染循环](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneRenderer.swift) · [粒子模拟](Wallpaper%20Engine%20for%20macOS/Services/Scene/Particles/WEParticleSimulator.swift) · [音频频谱](Wallpaper%20Engine%20for%20macOS/Services/Scene/Audio/WEAudioSpectrumComputation.swift)
+
+打包 Apple 芯片版需要 CMake 和 Ninja。下面的脚本会编译两款着色器工具，连同许可证一起放进应用，并测试打包后的工具。
+
+```sh
+work=$(mktemp -d)
+scripts/build-tools.sh "$work"
+scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine for macOS.app" "$work" "$work/output"
+scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine for macOS.app"
+```
+
+</details>
 
 <a id="credits"></a>
 ## 开发与致谢
 
-**场景渲染器**由本项目团队用 Swift 和 Metal 实现，涵盖 `scene.pkg` 解析、着色器转换、粒子与鼠标拖尾、系统音频捕获和场景脚本。我们还新增了静态图片壁纸和播放列表，扩展了电源管理策略。
+应用沿用了 [Haren Chen 的 macOS 壁纸播放器](https://github.com/haren724/wallpaper-player-mac)中的部分界面、壁纸库与项目导入逻辑，以及视频和 Web 壁纸的播放代码。我们使用的版本来自 `MrWindDog/wallpaper-engine-mac`。感谢 1ris_W 的中文本地化和 Klaus Zhu 的早期图标设计。
 
-**应用基础**：我们沿用了 [Haren Chen 的 macOS 壁纸播放器](https://github.com/haren724/wallpaper-player-mac)中的部分界面、壁纸库与项目导入逻辑，以及视频和 Web 壁纸的播放代码。我们使用的版本来自 `MrWindDog/wallpaper-engine-mac`。感谢 1ris_W 的中文本地化和 Klaus Zhu 的早期图标设计。
-
-以下开源项目为场景兼容性工作提供了参考：
+在编写场景渲染器时，我们参考了这些项目：
 
 - [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine)：纹理、粒子与[共享资源的使用方式](https://github.com/Almamu/linux-wallpaperengine#get-wallpaper-engine-assets)。
 - [wallpaper-engine-kde-plugin](https://github.com/catsout/wallpaper-engine-kde-plugin)：桌面集成与场景后端的组织方式。

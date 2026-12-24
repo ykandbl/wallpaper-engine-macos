@@ -13,8 +13,7 @@
 //  + defines. Cache location: ~/Library/Application Support/
 //  org.openwallpaperengine.mac/ShaderCache/
 //
-//  Requires `glslangValidator` and `spirv-cross` on PATH (install via
-//  `brew install glslang spirv-cross`).
+//  Release builds carry both tools in Contents/Helpers. Source builds can use PATH.
 //
 //  Not in SPM harness — uses Metal + Process.
 //
@@ -481,14 +480,22 @@ public final class ShaderTranspiler {
     }
 
     private func findTool(_ name: String) -> String? {
-        // Check common Homebrew paths first
+        // A packaged app must not silently switch to a different compiler on PATH.
+        if let helpers = Bundle.main.executableURL?
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Helpers", isDirectory: true),
+           fm.fileExists(atPath: helpers.path) {
+            let tool = helpers.appendingPathComponent(name).path
+            return fm.isExecutableFile(atPath: tool) ? tool : nil
+        }
+        // Development builds without bundled tools.
         let candidates = [
             "/opt/homebrew/bin/\(name)",
             "/usr/local/bin/\(name)",
             "/usr/bin/\(name)"
         ]
         for path in candidates {
-            if fm.fileExists(atPath: path) { return path }
+            if fm.isExecutableFile(atPath: path) { return path }
         }
         // Fallback: use `which`
         let (exitCode, stdout, _) = runProcess("/usr/bin/which", arguments: [name])

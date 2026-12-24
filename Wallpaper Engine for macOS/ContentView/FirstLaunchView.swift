@@ -12,6 +12,7 @@ struct FirstLaunchView: View {
     @EnvironmentObject private var globalSettingsViewModel: GlobalSettingsViewModel
     
     @State var checked = false
+    @State private var selectedAssets: String?
     
     var body: some View {
         VStack {
@@ -40,10 +41,35 @@ struct FirstLaunchView: View {
                                imageColor: .green)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical)
-                .padding(.horizontal, 50)
+                .padding(.vertical, 5)
+                .padding(.horizontal, 24)
             }
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Wallpaper Engine assets").bold()
+                    if let path = selectedAssets ?? globalSettingsViewModel.settings.weAssetsPath {
+                        Text(verbatim: path).lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Some scenes need the assets folder from Wallpaper Engine on Windows. You can also select it later in Settings.")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer()
+                Button("Browse…") {
+                    if let path = AssetFolderPicker.choose() { selectedAssets = path }
+                }
+            }
+            .padding(12)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 16)
             Button {
+                if let path = selectedAssets, path != globalSettingsViewModel.settings.weAssetsPath {
+                    globalSettingsViewModel.settings.weAssetsPath = path
+                    globalSettingsViewModel.save()
+                    AppDelegate.shared.wallpaperViewModel.reloadCurrentWallpaper()
+                }
                 UserDefaults.standard.set(!checked, forKey: "IsFirstLaunch")
                 dismiss()
             } label: {

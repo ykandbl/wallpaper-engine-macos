@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+      "Some scenes need the assets folder from Wallpaper Engine on Windows. You can also select it later in Settings.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "部分场景需要 Windows 版 Wallpaper Engine 的 assets 文件夹。也可以稍后在设置中选择。"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "一部のシーンには Windows 版の assets フォルダが必要です。後から設定で選択できます。"
+            }
+          }
+        }
+      },
       "Wallpaper Engine assets": {
         "localizations": {
           "zh-Hans": {

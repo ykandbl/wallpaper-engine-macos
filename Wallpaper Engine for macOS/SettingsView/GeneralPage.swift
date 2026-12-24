@@ -185,20 +185,8 @@ struct GeneralPage: SettingsPage {
                         .help("Select the assets folder copied from Wallpaper Engine on Windows.")
                     Spacer()
                     Button("Browse…") {
-                        let panel = NSOpenPanel()
-                        panel.canChooseDirectories = true
-                        panel.canChooseFiles = false
-                        panel.allowsMultipleSelection = false
-                        panel.message = String(localized: "Select the assets folder copied from Wallpaper Engine on Windows.")
-                        if panel.runModal() == .OK, let url = panel.url {
-                            guard let root = AssetResolver.sharedRoot(in: url) else {
-                                let alert = NSAlert()
-                                alert.messageText = String(localized: "Choose the assets folder")
-                                alert.informativeText = String(localized: "The selected folder must contain a readable shaders directory.")
-                                alert.runModal()
-                                return
-                            }
-                            viewModel.settings.weAssetsPath = root.path
+                        if let path = AssetFolderPicker.choose() {
+                            viewModel.settings.weAssetsPath = path
                         }
                     }
                     .buttonStyle(.bordered)
@@ -224,5 +212,28 @@ struct GeneralPage: SettingsPage {
                 Label("Reset", systemImage: "exclamationmark.triangle.fill")
             }
         }.formStyle(.grouped)
+    }
+}
+
+
+@MainActor
+enum AssetFolderPicker {
+    static func choose() -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = String(localized: "Select the assets folder copied from Wallpaper Engine on Windows.")
+        if panel.runModal() == .OK, let url = panel.url {
+            guard let root = AssetResolver.sharedRoot(in: url) else {
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Choose the assets folder")
+                alert.informativeText = String(localized: "The selected folder must contain a readable shaders directory.")
+                alert.runModal()
+                return nil
+            }
+            return root.path
+        }
+        return nil
     }
 }

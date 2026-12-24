@@ -5,7 +5,9 @@
 </p>
 
 <h1 align="center">Wallpaper Engine for macOS</h1>
-<p align="center">Run original Wallpaper Engine scene wallpapers on your Mac with native Metal rendering.</p>
+<p align="center">Run Wallpaper Engine scene wallpapers on your Mac.</p>
+<a id="download"></a>
+<p align="center"><a href="https://github.com/ykandbl/wallpaper-engine-macos/releases/latest"><strong>↓ Download for Apple silicon</strong></a> &nbsp;·&nbsp; macOS 13+ &nbsp;·&nbsp; arm64 ZIP</p>
 <a id="demos"></a>
 <table>
   <tr>
@@ -26,46 +28,26 @@
     </td>
   </tr>
 </table>
-<p align="center"><sub>Three scene wallpapers captured directly from the Metal renderer on an Apple M4. The cursor path is replayed. The bars follow the scene’s own soundtrack; the GIFs are silent.</sub></p>
+<p align="center"><sub>Captured on an Apple M4. The middle demo replays a cursor path. The spectrum on the right follows the wallpaper’s soundtrack.</sub></p>
 
 <p align="center"><kbd>macOS 13+</kbd> &nbsp; <kbd>Swift</kbd> &nbsp; <kbd>Metal</kbd> &nbsp; <kbd>Core Audio</kbd> &nbsp; <kbd>JavaScriptCore</kbd> &nbsp; <a href="LICENSE"><kbd>GPL v3</kbd></a></p>
 <p align="center">
-  <a href="#demos">Scene demos</a> &nbsp;·&nbsp; <a href="#features">Renderer</a> &nbsp;·&nbsp; <a href="#start">Run a scene</a> &nbsp;·&nbsp; <a href="#assets">Windows assets</a> &nbsp;·&nbsp; <a href="#dev">Build &amp; test</a> &nbsp;·&nbsp; <a href="#credits">Credits</a>
+  <a href="#demos">Scene demos</a> &nbsp;·&nbsp; <a href="#start">Run a scene</a> &nbsp;·&nbsp; <a href="#assets">Windows assets</a> &nbsp;·&nbsp; <a href="#features">Renderer</a> &nbsp;·&nbsp; <a href="#dev">Build &amp; test</a> &nbsp;·&nbsp; <a href="#credits">Credits</a>
 </p>
 
-## What we built
-
-Wallpaper Engine for macOS is an **unofficial, open-source Mac port of Wallpaper Engine’s scene rendering pipeline**. Bring your existing Windows wallpaper projects, including scenes you’ve downloaded from Steam Workshop. Our Swift and Metal renderer reads `scene.pkg` or an unpacked `scene.json` directly, so the scene stays interactive without a video recording. Most Windows scene wallpapers we've tested now render in real time on macOS.
-
-Move the pointer across a scene that supports it and particles trail behind the cursor while the foreground shifts against the background. Play music and a spectrum display can follow the sound coming from your Mac. The wallpaper defines these interactions. The renderer supplies pointer coordinates, audio data and timing on each frame.
+Wallpaper Engine for macOS is an **unofficial, open-source port of the Windows scene renderer**, built with Swift and Metal. Most Steam Workshop scenes we’ve tried run in real time on the Mac, including scenes with cursor trails, parallax and music visualizers.
 
 The same library also supports [video, still image and web wallpapers](#other-wallpapers).
 
-<a id="features"></a>
-## Inside the renderer
-
-| Feature | What happens on your Mac |
-| :--- | :--- |
-| **Particle simulation** | Emit, move, spin and fade particles, including child systems, vortices and trails. Adjust count, size, lifetime and speed in the wallpaper preview panel. |
-| **Cursor trails & parallax** | Map the pointer to scene coordinates. New particles spawn near the cursor while older ones drift and fade. Layers at different depths shift by different amounts. |
-| **System audio capture & visualization** | Capture system output through Core Audio. An FFT produces 16-, 32- and 64-band spectra that shaders and scripts can use to animate bars, lights and other effects. |
-| **Materials & multi-pass effects** | Load textures, materials and layers, translate GLSL through SPIR-V to Metal, and composite the passes in scene order. |
-| **Scene scripts & controls** | Run scripts in JavaScriptCore to update text and layer properties. Adjust the colors, toggles and sliders the author exposes. |
-
-Explore the code: [scene loading](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneLoader.swift) → [render loop](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneRenderer.swift) · [particle simulation](Wallpaper%20Engine%20for%20macOS/Services/Scene/Particles/WEParticleSimulator.swift) · [audio analysis](Wallpaper%20Engine%20for%20macOS/Services/Scene/Audio/WEAudioSpectrumComputation.swift).
-
 <a id="start"></a>
-## Run your first scene
+## Install and import a wallpaper
 
-1. **Prepare the renderer.** Install the [shader tools](#tools) below. Open `Wallpaper Engine for macOS.xcodeproj` in the full Xcode app, select **Wallpaper Engine for macOS → My Mac**, and press <kbd>⌘</kbd> <kbd>R</kbd>.
-2. **Bring a scene to your Mac.** Copy the complete wallpaper project folder. If the scene uses shared materials or shaders, [set up Windows `assets`](#assets) first.
-3. **Import the project.** Choose **File → Import → Wallpaper from Folder** (<kbd>⌘</kbd> <kbd>I</kbd>), select the folder directly containing `project.json`, then pick the scene in your library. Scenes can run scripts, so choose projects you trust.
-4. **Try the interactions.** Enable cursor effects if the author provides a switch, then move your pointer. For audio-reactive scenes, allow system audio capture when prompted on macOS 14.2+. **Settings → General → Audio visualization input volume** changes the strength of the response without changing speaker volume.
+1. Download the file ending in `arm64.zip` from the [latest release](https://github.com/ykandbl/wallpaper-engine-macos/releases/latest). Unzip it and drag **Wallpaper Engine for macOS** into Applications. The shader tools are included.
+2. Copy the entire wallpaper folder from your Steam Workshop downloads to your Mac. You can skip the [Windows assets](#assets) prompt on first launch and come back to it later.
+3. Press <kbd>⌘</kbd> <kbd>I</kbd> and choose the folder containing `project.json`. Click the wallpaper in your library to use it.
 
 <details>
-<summary><strong>Which folder should I select?</strong></summary>
-
-Select `Aurora/`, not `scene.pkg`. In a packaged scene, `scene.json` typically lives inside the package. No extraction or manual edits are needed.
+<summary>Which folder do I pick? In this example, choose Aurora.</summary>
 
 ```text
 Aurora/
@@ -74,62 +56,51 @@ Aurora/
 └── preview.jpg
 ```
 
-```json
-{
-  "title": "Aurora",
-  "type": "scene",
-  "file": "scene.json",
-  "preview": "preview.jpg"
-}
-```
-
 </details>
 
 <a id="assets"></a>
-## Set up Windows assets for scenes
+## When do I need Windows assets?
 
-**Only scenes that reference shared files need this step.** The renderer looks in the wallpaper first, then falls back to the `assets` directory you select.
+Some wallpapers use materials and effects from the Windows installation of Wallpaper Engine. If your scene looks right, you can skip this step. If textures or effects are missing, copy the shared files once for all your wallpapers.
 
-1. **Locate the original folder on Windows.** In your Steam library, right-click Wallpaper Engine → **Manage → Browse local files**. A typical location is:
-   ```text
-   C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\assets
-   ```
-   If you use another library drive, follow the folder Steam opens.
-2. **Copy the entire `assets` folder** from your own Windows installation to a permanent location on your Mac, such as `~/Pictures/Wallpaper Engine/assets/`. Keep `shaders/`, `materials/`, `effects/` and the rest of the tree intact. This is neither a Workshop item nor Xcode's `Assets.xcassets`. Keep these personal runtime files outside the repository.
-3. **Point the Mac app to the copy.** Go to **Settings → General → Scene Renderer → Wallpaper Engine assets → Browse…**. Select `assets` or its immediate parent and click **OK**. The app checks for a readable `shaders/` folder and reloads the current scene.
+1. In your Steam library on Windows, right-click **Wallpaper Engine** and choose **Manage → Browse local files**.
+2. Copy the entire `assets` folder to your Mac. A convenient location is `~/Pictures/Wallpaper Engine/assets/`.
+3. Click **Browse…** on the welcome screen and choose `assets`. You can change the folder later in **Settings → General → Scene Renderer → Wallpaper Engine assets**.
+
+<details>
+<summary>Trouble opening the app or loading a scene?</summary>
+
+- **macOS can’t verify the developer:** This build is ad-hoc signed and hasn’t been notarized by Apple.
+- **The app won’t accept the folder:** Check that `assets` contains a `shaders/` folder. If you moved it, select it again.
+- **Only one scene has missing textures:** Check that the entire project copied over. If the folder contains `project.json` and `scene.pkg`, import it as is.
+
+</details>
+
+<a id="other-wallpapers"></a>
+## Images, videos and web wallpapers
+
+- **Still images:** Choose **File → Import → Import Image File** and open a PNG, JPEG, HEIC, HEIF or WebP file directly. No project file is needed.
+- **Video and web wallpapers:** Press <kbd>⌘</kbd> <kbd>I</kbd> and select the project folder containing `project.json`, just as you would for a scene.
+
+<a id="features"></a>
+## Interactive scenes
+
+**Particles and parallax.** Move the pointer to leave a trail of light or see foreground and background layers shift at different speeds. Each wallpaper defines its own effects. Adjust particle count, size, speed and lifetime in the preview panel.
+
+**Music visualizers.** Play a song and choose a wallpaper with a visualizer. Allow system audio capture when prompted (macOS 14.2+). To change how strongly the bars respond without changing speaker volume, adjust **Settings → General → Audio visualization input volume**.
 
 <a id="tools"></a>
-### Install the shader tools
+<a id="dev"></a>
+<details>
+<summary><strong>For developers: build, test and package the app</strong></summary>
 
-Scenes that use GLSL translation also need [glslang](https://github.com/KhronosGroup/glslang) and [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross). With Homebrew, install them and check that both commands print a path:
+Open `Wallpaper Engine for macOS.xcodeproj` in Xcode with the macOS 14.2 SDK or newer. Install the two shader tools for local development:
 
 ```sh
 brew install glslang spirv-cross
 command -v glslangValidator
 command -v spirv-cross
 ```
-
-<details>
-<summary><strong>Missing textures, a blank scene or a rejected folder?</strong></summary>
-
-- **Folder rejected:** choose the directory containing `shaders/`, not `shaders` itself. Select the folder again if you move it.
-- **Only one scene looks incomplete:** check its `scene.pkg` or loose files. Shared assets and individual wallpaper projects are separate.
-- **Shader tool not found:** verify the paths above, then restart the app. Keep any external drive containing project files mounted.
-
-</details>
-
-<a id="other-wallpapers"></a>
-## Import other wallpaper types
-
-- **Still images:** Choose **File → Import → Import Image File** and open a PNG, JPEG, HEIC, HEIF or WebP file directly. No project file is needed.
-- **Video and web wallpapers:** Choose **File → Import → Wallpaper from Folder** and select the project folder containing `project.json`. For video, select the whole folder rather than a standalone `.mp4` file.
-
-None of these three formats require the scene renderer's shader tools or shared Windows `assets`.
-
-<a id="dev"></a>
-## Build & test
-
-The deployment target is **macOS 13**. Use full Xcode with the macOS 14.2 SDK or newer. The project uses local signing by default; no development team is required. To build and run the tests from the repository root:
 
 ```sh
 xcodebuild -project "Wallpaper Engine for macOS.xcodeproj" \
@@ -139,14 +110,25 @@ xcodebuild -project "Wallpaper Engine for macOS.xcodeproj" \
 swift test --package-path WallpaperEngineMacTests
 ```
 
-The Swift package links to the app sources. Preserve relative symlinks when copying the repository. Default tests use synthetic data; integrations skip when their fixtures are absent. See the [test guide](WallpaperEngineMacTests/README.md) to bring your own scenes.
+Run the commands above from the repository root. See the [test guide](WallpaperEngineMacTests/README.md) to use your own scenes. The renderer reads `scene.pkg` or loose `scene.json` files, translates GLSL into Metal shaders and runs scene scripts with JavaScriptCore.
+
+[scene loading](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneLoader.swift) · [render loop](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneRenderer.swift) · [particle simulation](Wallpaper%20Engine%20for%20macOS/Services/Scene/Particles/WEParticleSimulator.swift) · [audio analysis](Wallpaper%20Engine%20for%20macOS/Services/Scene/Audio/WEAudioSpectrumComputation.swift)
+
+To build the Apple silicon ZIP, install CMake and Ninja. These scripts compile both tools, bundle them with their licenses and test the packaged shader pipeline.
+
+```sh
+work=$(mktemp -d)
+scripts/build-tools.sh "$work"
+scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine for macOS.app" "$work" "$work/output"
+scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine for macOS.app"
+```
+
+</details>
 
 <a id="credits"></a>
 ## Development & credits
 
-**Our team** implemented the macOS scene renderer in Swift and Metal, including `scene.pkg` parsing, shader translation, particles and cursor trails, system audio capture and scene scripting. We also added still image wallpapers and playlists, and extended power management policies.
-
-**Application foundations.** We adapted parts of the interface, wallpaper library, project import logic, and video and web playback code from [Haren Chen's macOS wallpaper player](https://github.com/haren724/wallpaper-player-mac), using the version in `MrWindDog/wallpaper-engine-mac`. Thanks to 1ris_W for Chinese localization and Klaus Zhu for the earlier icon design.
+We adapted parts of the interface, wallpaper library, project import logic, and video and web playback code from [Haren Chen's macOS wallpaper player](https://github.com/haren724/wallpaper-player-mac), using the version in `MrWindDog/wallpaper-engine-mac`. Thanks to 1ris_W for Chinese localization and Klaus Zhu for the earlier icon design.
 
 These open-source projects informed our scene compatibility work:
 
