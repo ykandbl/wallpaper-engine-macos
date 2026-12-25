@@ -488,6 +488,8 @@ public final class WELoadedObject {
 // MARK: - WELoadedMaterialPass
 
 public struct WELoadedMaterialPass {
+    // Only set by the loader for a verified static, one-to-one albedo sampler.
+    var sparseSupport: WETexturePixelBounds? = nil
     public let pipelineState: MTLRenderPipelineState
     public let vertexLayout: WEUniformBufferLayout?
     public let fragmentLayout: WEUniformBufferLayout?
@@ -644,6 +646,7 @@ struct WELoadedEffectTextureBinding {
 }
 
 public struct WELoadedEffectPass {
+    var hasBoundedShakeCertificate = false
     public let pipelineState: MTLRenderPipelineState
     public let vertexLayout: WEUniformBufferLayout?
     public let fragmentLayout: WEUniformBufferLayout?

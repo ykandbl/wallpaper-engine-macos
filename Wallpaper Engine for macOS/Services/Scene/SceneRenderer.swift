@@ -2167,6 +2167,10 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                     }
             }
 
+        // A scissor never replaces the full clear. Reused ping-pong targets must
+        // remain transparent outside the draw even after a larger previous layer.
+        var materialSupport: WETexturePixelBounds?
+        var compositeScissor: MTLScissorRect?
         let staticPrefixPlan = effectsEnabled && usingDedicatedEffectFBO
             ? staticEffectPrefixPlans[obj.id]
             : nil
@@ -2368,6 +2372,23 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 ) else { continue }
                 offscreenEncoder.label = "obj=\(obj.id) material=\(passIdx)"
                 encoder = offscreenEncoder
+                if WESparseLayerPolicy.isEnabled(for: sceneOptimizationMode), effectsEnabled,
+                   let b = matPass.sparseSupport, obj.materialPasses.count == 1,
+                   !obj.isPassthroughLayer, staticPrefixPlan == nil,
+                   obj.puppetAnimator == nil, obj.puppetClippingMasks.isEmpty,
+                   obj.materialIndexCount == 6, obj.vertexBuffer === obj.effectCompositeVertexBuffer,
+                   obj.indexBuffer === obj.effectCompositeIndexBuffer,
+                   obj.propertyScripts.isEmpty, obj.propertyAnimations.isEmpty,
+                   loadedScene?.hasAuxiliaryScripts(objectId: obj.id) == false,
+                   let tex = matPass.textures.first ?? nil, tex.mipmapLevelCount == 1,
+                   tex.width == b.textureWidth, tex.height == b.textureHeight,
+                   obj.objectSize == SIMD2<Float>(Float(tex.width), Float(tex.height)),
+                   pingA.width == tex.width, pingA.height == tex.height,
+                   perObjectColor4.x.isFinite, perObjectColor4.y.isFinite,
+                   perObjectColor4.z.isFinite, perObjectColor4.w.isFinite {
+                    materialSupport = b
+                    encoder.setScissorRect(Self.sparseScissor(b))
+                }
             }
             currentFrameWorkload.materialPasses += 1
             if renderMaterialDirectlyToFullFrame {
@@ -2890,6 +2911,21 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                         script
                     }
                 }
+                // Only propagate support across one certified, bounded pass.
+                // Read the resolved constants on this frame, not preset values.
+                if let input = materialSupport, visibleEffects.count == 1, effect.passes.count == 1,
+                   effectPass.hasBoundedShakeCertificate, scriptedConstants.isEmpty,
+                   energySavingScissor == nil, energySavingCopyRegion == nil, writingToWriteBuffer,
+                   readBuffer === pingA, outputTex === pingB, pingA !== pingB,
+                   outputTex.width == input.textureWidth, outputTex.height == input.textureHeight,
+                   let output = WESparseLayerPolicy.shakeSupport(input, constants: mergedEffectConstants) {
+                    encoder.setScissorRect(Self.sparseScissor(output))
+                    if obj.blendMode == .translucent, fullFrameBuffer.width == output.textureWidth,
+                       fullFrameBuffer.height == output.textureHeight,
+                       let box = WESparseLayerPolicy.compositeSupport(output, mvp: context.modelViewProjectionMatrix) {
+                        compositeScissor = Self.sparseScissor(box)
+                    }
+                }
                 WEUniformBinder.bind(
                     encoder: encoder,
                     bindings: effectPass.bindings,
@@ -3105,7 +3141,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         if usingPerObjectFBO {
             compositeObjectQuadToFullFrame(
                 source: readBuffer, target: fullFrameBuffer,
-                obj: obj, context: context, cmd: cmd
+                obj: obj, context: context, cmd: cmd, scissor: compositeScissor
             )
         } else {
             compositeToFullFrame(source: readBuffer, target: fullFrameBuffer,
@@ -4211,7 +4247,8 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         target: MTLTexture,
         obj: WELoadedObject,
         context: WERenderContext,
-        cmd: MTLCommandBuffer
+        cmd: MTLCommandBuffer,
+        scissor: MTLScissorRect?
     ) {
         if Self.pingPongBDumpIds.contains(obj.id),
            !didLogPingPongBDump.contains(obj.id) {
@@ -4249,6 +4286,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 ?? objectQuadCompositeStraightAlphaPipeline
                 ?? objectQuadCompositePipeline
         }
+        if let scissor { encoder.setScissorRect(scissor) }
         encoder.setRenderPipelineState(compositePipeline)
         encoder.setVertexBuffer(obj.effectCompositeVertexBuffer, offset: 0, index: 0)
 
@@ -4269,6 +4307,10 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             stage: "composite/object-quad",
             cmd: cmd
         )
+    }
+
+    private static func sparseScissor(_ b: WETexturePixelBounds) -> MTLScissorRect {
+        MTLScissorRect(x: b.minX, y: b.minY, width: b.width, height: b.height)
     }
 
     private func dumpFBOCenterPixel(

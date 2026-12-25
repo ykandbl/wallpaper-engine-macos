@@ -112,6 +112,8 @@ xcodebuild -project "Wallpaper Engine for macOS.xcodeproj" \
 swift test --package-path WallpaperEngineMacTests
 ```
 
+**性能优化**：节能模式会自动降低部分场景壁纸的 GPU 开销，像素精确模式保持不变。
+
 在仓库根目录运行上面的命令。要用自己的场景做集成测试，请看[测试指南](WallpaperEngineMacTests/README.md)。渲染器直接读取 `scene.pkg` 或展开的 `scene.json`，将 GLSL 转换为 Metal 着色器，并用 JavaScriptCore 运行场景脚本。
 
 [场景加载](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneLoader.swift) · [渲染循环](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneRenderer.swift) · [粒子模拟](Wallpaper%20Engine%20for%20macOS/Services/Scene/Particles/WEParticleSimulator.swift) · [音频频谱](Wallpaper%20Engine%20for%20macOS/Services/Scene/Audio/WEAudioSpectrumComputation.swift)

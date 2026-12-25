@@ -110,6 +110,8 @@ xcodebuild -project "Wallpaper Engine for macOS.xcodeproj" \
 swift test --package-path WallpaperEngineMacTests
 ```
 
+**パフォーマンスの改善**：省エネモードでは、一部のシーン壁紙で GPU 負荷を自動的に軽減します。Pixel Exact モードに変更はありません。
+
 上記のコマンドはリポジトリのルートで実行します。手元の壁紙を使う場合は[テストガイド](WallpaperEngineMacTests/README.md)をご覧ください。レンダラーは `scene.pkg` または展開済みの `scene.json` を読み込み、GLSL を Metal に変換し、JavaScriptCore でスクリプトを実行します。
 
 [シーンの読み込み](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneLoader.swift) · [描画ループ](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneRenderer.swift) · [粒子のシミュレーション](Wallpaper%20Engine%20for%20macOS/Services/Scene/Particles/WEParticleSimulator.swift) · [音声解析](Wallpaper%20Engine%20for%20macOS/Services/Scene/Audio/WEAudioSpectrumComputation.swift)

@@ -25,6 +25,8 @@ public final class SceneLoader {
     /// Texture downsample factor from quality settings. Set during load().
     /// Used by texture upload calls throughout the loading pipeline.
     private var textureDownsampleFactor: Float = 1.0
+    // Reset on every load, including when the same loader is reused.
+    private var inspectSparseLayers = false
 
     /// Scene-local cache for video-backed texture assets. Wallpaper Engine
     /// scenes may reference the same video texture from multiple objects; a
@@ -64,6 +66,7 @@ public final class SceneLoader {
 
         // Store texture downsample factor for use by texture upload calls.
         self.textureDownsampleFactor = qualityConfig.textureResolution.downsampleFactor
+        inspectSparseLayers = WESparseLayerPolicy.isEnabled(for: qualityConfig.sceneOptimizationMode)
         try checkCancellation()
 
         // 1. Open content reader
@@ -1281,11 +1284,18 @@ public final class SceneLoader {
             }
             return name
         }
+        var support: WETexturePixelBounds?
+        let inspect = inspectSparseLayers && blendMode == .disabled
+            && WESparseLayerPolicy.isPlainImage(
+                vertex: Self.sha256Hex(Data(vertOutput.glsl330.utf8)),
+                fragment: Self.sha256Hex(Data(fragOutput.glsl330.utf8))
+            )
         let initialTextureLoad = loadPassTexturesWithMetadata(
             prefilteredTextures,
             resolver: resolver,
             device: device,
-            logger: logger
+            logger: logger,
+            captureSupport: inspect ? { support = $0 } : nil
         )
         var textures = initialTextureLoad.textures
         var videoTexturesBySlot = initialTextureLoad.videoTexturesBySlot
@@ -1380,7 +1390,7 @@ public final class SceneLoader {
         case .equal: depthTest = .equal
         }
 
-        return WELoadedMaterialPass(
+        var result = WELoadedMaterialPass(
             pipelineState: pipelineState,
             vertexLayout: vertexLayout,
             fragmentLayout: fragmentLayout,
@@ -1401,6 +1411,13 @@ public final class SceneLoader {
                     fragmentSHA256: fragmentSourceSHA256
                 )
         )
+        if let support, let initial = initialTextureLoad.textures.first ?? nil,
+           let bound = textures.first ?? nil, initial === bound,
+           runtimeRenderTargetSlots.isEmpty, videoTexturesBySlot.isEmpty,
+           bindings.fragmentTextures.count == 1, bindings.fragmentTextures.first?.index == 0 {
+            result.sparseSupport = support
+        }
+        return result
     }
 
 
@@ -1891,7 +1908,7 @@ public final class SceneLoader {
             }
         }
 
-        return WELoadedEffectPass(
+        var result = WELoadedEffectPass(
             pipelineState: pipelineState,
             vertexLayout: vertexLayout,
             fragmentLayout: fragmentLayout,
@@ -1908,6 +1925,17 @@ public final class SceneLoader {
             bind: effectPassBind,
             runtimeRenderTargetSlots: runtimeRenderTargetSlots
         )
+        if inspectSparseLayers,
+           userTexturePropertiesBySlot.isEmpty, runtimeRenderTargetSlots.isEmpty,
+           effectPassTarget?.isEmpty != false, effectPassBind.isEmpty,
+           let flow = texturesByName["g_Texture1"],
+           [.rg8Unorm, .rgba8Unorm, .bgra8Unorm].contains(flow.pixelFormat) {
+            result.hasBoundedShakeCertificate = WESparseLayerPolicy.isBoundedShake(
+                vertex: Self.sha256Hex(Data(vertOutput.glsl330.utf8)),
+                fragment: Self.sha256Hex(Data(fragOutput.glsl330.utf8))
+            )
+        }
+        return result
     }
 
     // MARK: - Texture Loading
@@ -2164,7 +2192,8 @@ public final class SceneLoader {
         device: MTLDevice,
         logger: Logger,
         rg88VectorFieldSlots: Set<Int> = [],
-        r8OpacityMaskSlots: Set<Int> = []
+        r8OpacityMaskSlots: Set<Int> = [],
+        captureSupport: ((WETexturePixelBounds) -> Void)? = nil
     ) -> (
         textures: [MTLTexture?],
         spritesheets: [WETextureSpritesheet?],
@@ -2200,7 +2229,8 @@ public final class SceneLoader {
                         device: device,
                         downsampleFactor: textureDownsampleFactor,
                         diagPath: texPath,
-                        rg88Usage: rg88VectorFieldSlots.contains(slot) ? .vectorField : .luminanceAlpha
+                        rg88Usage: rg88VectorFieldSlots.contains(slot) ? .vectorField : .luminanceAlpha,
+                        captureSupport: slot == 0 && decoded.spritesheet == nil ? captureSupport : nil
                     )
                 textures.append(texture)
                 spritesheets.append(decoded.spritesheet)

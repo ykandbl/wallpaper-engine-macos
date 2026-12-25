@@ -437,7 +437,8 @@ public enum WETextureUploader {
         device: MTLDevice,
         downsampleFactor: Float = 1.0,
         diagPath: String? = nil,
-        rg88Usage: RG88Usage = .luminanceAlpha
+        rg88Usage: RG88Usage = .luminanceAlpha,
+        captureSupport: ((WETexturePixelBounds) -> Void)? = nil
     ) -> MTLTexture? {
         guard let mip0 = image.mipmaps.first, mip0.width > 0, mip0.height > 0 else {
             logUploadNil(reason: "no mip0 or zero dims",
@@ -450,7 +451,8 @@ public enum WETextureUploader {
 
         // If the texture is image-encoded (JPEG/PNG), decode via CGImage
         if image.freeImageFormat.needsImageDecoding {
-            return uploadImageEncoded(image, device: device, downsampleFactor: downsampleFactor, diagPath: diagPath)
+            return uploadImageEncoded(image, device: device, downsampleFactor: downsampleFactor,
+                                      diagPath: diagPath, captureSupport: captureSupport)
         }
 
         // Raw pixel upload path — for downsample, use mip1 if available
@@ -528,7 +530,8 @@ public enum WETextureUploader {
         _ image: WETextureImage,
         device: MTLDevice,
         downsampleFactor: Float = 1.0,
-        diagPath: String?
+        diagPath: String?,
+        captureSupport: ((WETexturePixelBounds) -> Void)?
     ) -> MTLTexture? {
         guard let mip0 = image.mipmaps.first else {
             logUploadNil(reason: "image-encoded: no mip0",
@@ -609,6 +612,13 @@ public enum WETextureUploader {
             pixelData[offset + 0] = UInt8(min(255.0, Float(pixelData[offset + 0]) / af))  // B
             pixelData[offset + 1] = UInt8(min(255.0, Float(pixelData[offset + 1]) / af))  // G
             pixelData[offset + 2] = UInt8(min(255.0, Float(pixelData[offset + 2]) / af))  // R
+        }
+
+        // Inspect only the specialized static albedo upload. No Metal readback.
+        if let captureSupport, let bounds = pixelData.withUnsafeBytes({
+            WESparseLayerPolicy.support($0, width: finalWidth, height: finalHeight)
+        }) {
+            captureSupport(bounds)
         }
 
         // Create Metal texture

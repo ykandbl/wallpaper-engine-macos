@@ -564,3 +564,101 @@ enum WEEffectLayerCompositeMode: Equatable, Sendable {
     case straightAlphaAdditive
     case overwrite
 }
+
+// Energy Saving only: skip empty pixels. A failed proof means an ordinary full draw.
+// Certificates cover the actual GLSL after includes, macros and variant selection.
+// Matching the asset name or the top-level file alone is not sufficient.
+enum WESparseLayerPolicy {
+    static func isEnabled(for mode: SceneOptimizationMode) -> Bool {
+        mode == .energySaving
+    }
+
+    static func isPlainImage(vertex: String, fragment: String) -> Bool {
+        vertex == "b15e14be274bc41d01341c70506099bac0a36cf6274ade821066f4fdd07c868a"
+            && fragment == "7580d67724a7adcfd57626390e1950f60a76a5af1f38835604a1d09718da67cf"
+    }
+
+    static func isBoundedShake(vertex: String, fragment: String) -> Bool {
+        vertex == "679b7fc0c8347fd94e1f57bd3a147e4708305e1503b47bea808fb6c352f6de54"
+            && fragment == "141d619f8b8ef4d8db284a6c4480bca4bd6da63ad47668c23de01eb7f3791e72"
+    }
+
+    // Scan the actual upload once, not the compressed source or a sampled frame.
+    // Include transparent RGB: subsequent shaders can consume *all four* channels.
+    static func support(_ bytes: UnsafeRawBufferPointer, width w: Int, height h: Int) -> WETexturePixelBounds? {
+        guard (1...16384).contains(w), (1...16384).contains(h),
+              w * h >= 1_000_000, bytes.count == w * h * 4 else { return nil }
+        func nonzero(_ i: Int) -> Bool {
+            bytes.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self) != 0
+        }
+        if nonzero(0) && nonzero(w * h - 1) { return nil }
+        var left = w, right = 0, top = h, bottom = 0
+        for y in 0..<h {
+            let row = y * w
+            var x = 0
+            while x < w && !nonzero(row + x) { x += 1 }
+            guard x < w else { continue }
+            left = min(left, x)
+            top = min(top, y)
+            bottom = y + 1
+            var end = w
+            while end > right && !nonzero(row + end - 1) { end -= 1 }
+            right = max(right, end)
+            if (right - left) * (bottom - top) * 2 >= w * h { return nil }
+        }
+        // Repeat sampling can pull the opposite edge into a linear footprint.
+        // Only consider islands strictly inside the texture; keep a filter halo.
+        guard left < right, left >= 4, top >= 4, right <= w - 4, bottom <= h - 4,
+              (right - left + 8) * (bottom - top + 8) * 2 < w * h else { return nil }
+        return WETexturePixelBounds(minX: left - 4, minY: top - 4,
+                                    maxX: right + 4, maxY: bottom + 4,
+                                    textureWidth: w, textureHeight: h)
+    }
+
+    // This exact variant clamps its oscillation before multiplying by a
+    // normalized flow vector and strength squared. Allow twice that radius,
+    // plus 4 texels for sampling and raster precision. Refuse unknown inputs.
+    static func shakeSupport(_ input: WETexturePixelBounds,
+                             constants: [String: WESceneSettingValue]) -> WETexturePixelBounds? {
+        guard constants.count == 4,
+              constants["bounds"] == .string("0 1"),
+              constants["friction"] == .string("1 1"),
+              let speed = scalar(constants["speed"]), abs(speed) <= 10,
+              let strength = scalar(constants["strength"]), abs(strength) <= 0.25 else { return nil }
+        let w = input.textureWidth, h = input.textureHeight
+        let radius = 2 * strength * strength
+        let dx = Int(ceil(radius * Double(w))) + 4
+        let dy = Int(ceil(radius * Double(h))) + 4
+        let box = WETexturePixelBounds(minX: max(0, input.minX - dx), minY: max(0, input.minY - dy),
+                                       maxX: min(w, input.maxX + dx), maxY: min(h, input.maxY + dy),
+                                       textureWidth: w, textureHeight: h)
+        return box.width * box.height * 2 < w * h ? box : nil
+    }
+
+    private static func scalar(_ value: WESceneSettingValue?) -> Double? {
+        switch value {
+        case .double(let x): return x.isFinite ? x : nil
+        case .int(let x): return Double(x)
+        default: return nil
+        }
+    }
+
+    // Composite only when the *current* transform maps the entire quad nearly
+    // 1:1. For an affine map, extremal deviations occur at the four corners.
+    // Keep an additional 2-pixel margin beyond the permitted 16-pixel error.
+    static func compositeSupport(_ b: WETexturePixelBounds,
+                                 mvp: simd_float4x4) -> WETexturePixelBounds? {
+        let w = b.textureWidth, h = b.textureHeight
+        let half = SIMD2<Float>(Float(w), Float(h)) * 0.5
+        guard mvp.columns.0.w == 0, mvp.columns.1.w == 0, mvp.columns.3.w == 1 else { return nil }
+        for x in [-half.x, half.x] {
+            for y in [-half.y, half.y] {
+                let p = mvp * SIMD4<Float>(x, y, 0, 1)
+                guard abs(p.x * half.x - x) <= 16, abs(p.y * half.y - y) <= 16 else { return nil }
+            }
+        }
+        return WETexturePixelBounds(minX: max(0, b.minX - 18), minY: max(0, b.minY - 18),
+                                    maxX: min(w, b.maxX + 18), maxY: min(h, b.maxY + 18),
+                                    textureWidth: w, textureHeight: h)
+    }
+}

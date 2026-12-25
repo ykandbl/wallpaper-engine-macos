@@ -110,6 +110,8 @@ xcodebuild -project "Wallpaper Engine for macOS.xcodeproj" \
 swift test --package-path WallpaperEngineMacTests
 ```
 
+**Performance:** Energy Saving now reduces GPU work automatically on supported scene wallpapers. Pixel Exact is unchanged.
+
 Run the commands above from the repository root. See the [test guide](WallpaperEngineMacTests/README.md) to use your own scenes. The renderer reads `scene.pkg` or loose `scene.json` files, translates GLSL into Metal shaders and runs scene scripts with JavaScriptCore.
 
 [scene loading](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneLoader.swift) · [render loop](Wallpaper%20Engine%20for%20macOS/Services/Scene/SceneRenderer.swift) · [particle simulation](Wallpaper%20Engine%20for%20macOS/Services/Scene/Particles/WEParticleSimulator.swift) · [audio analysis](Wallpaper%20Engine%20for%20macOS/Services/Scene/Audio/WEAudioSpectrumComputation.swift)
