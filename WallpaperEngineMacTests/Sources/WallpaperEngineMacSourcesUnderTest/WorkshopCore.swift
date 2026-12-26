@@ -1,0 +1,1 @@
+../../../Wallpaper Engine for macOS/Services/WorkshopCore.swift

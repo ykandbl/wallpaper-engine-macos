@@ -468,7 +468,7 @@ public enum WEPuppetStaticMeshParser {
             throw WEPuppetStaticMeshError.unsupportedSkeletonVersion(skeletonHeader)
         }
 
-        _ = try cursor.readUInt32() // skeleton section end offset/size
+        let skeletonEnd = Int(try cursor.readUInt32())
         let boneCount = Int(try cursor.readUInt16())
         _ = try cursor.readUInt16()
         guard boneCount > 0, boneCount <= 1_024 else {
@@ -530,8 +530,18 @@ public enum WEPuppetStaticMeshParser {
         }
 
         guard let animationOffset = cursor.findHeaderOffset(prefix: "MDLA") else {
-            let nextHeader = cursor.findHeader(prefix: "MDLA") ?? "missing"
-            throw WEPuppetStaticMeshError.unsupportedAnimationVersion(nextHeader)
+            // A script-only MDLS can end the model without an MDLA clip
+            // section. Require a complete section, not a truncated MDLA.
+            let end = cursor.data.count
+            guard skeletonEnd >= cursor.offset, skeletonEnd <= end,
+                  end - skeletonEnd <= 1,
+                  cursor.data.range(of: Data("MDLA".utf8), in: cursor.offset..<end) == nil else {
+                throw WEPuppetStaticMeshError.unsupportedAnimationVersion("missing")
+            }
+            let attachments = try parseAttachments(
+                cursor: cursor, animationOffset: end, boneCount: boneCount
+            )
+            return WEPuppetRig(bones: bones, attachments: attachments, animations: [])
         }
         let attachments = (try? parseAttachments(
             cursor: cursor,
@@ -921,15 +931,32 @@ public final class WEPuppetAnimator {
     private let rig: WEPuppetRig
     private let animationsByID: [Int: WEPuppetAnimation]
     private let inverseBindMatrices: [simd_float4x4]
+    private let localBindMatrices: [simd_float4x4]
     private var layers: [LayerState]
     private var currentCombinedBoneMatrices: [simd_float4x4]
     public private(set) var deformedPositions: [SIMD3<Float>]
 
-    public init(mesh: WEPuppetStaticMesh, layers: [WEPuppetAnimationLayer]) throws {
+    // SceneScript local bone angles are radians, not the degrees used by layer.angles.
+    private var localAngles: [SIMD3<Float>?]
+    private var needsPoseUpdate = false
+    private(set) var skinMatrices: [simd_float4x4]
+    var boneNames: [String] { rig.bones.map(\.name) }
+    var needsAdvance: Bool { !layers.isEmpty || needsPoseUpdate }
+    var acceptsScriptAngles: Bool { !localAngles.isEmpty }
+
+    func setLocalBoneAngles(_ index: Int, _ value: SIMD3<Float>) {
+        guard localAngles.indices.contains(index), value.x.isFinite, value.y.isFinite,
+              value.z.isFinite, localAngles[index] != value else { return }
+        localAngles[index] = value
+        needsPoseUpdate = true
+    }
+
+    public init(mesh: WEPuppetStaticMesh, layers: [WEPuppetAnimationLayer],
+                scriptDriven: Bool = false) throws {
         guard let rig = mesh.rig else {
             throw WEPuppetAnimationRuntimeError.missingRig
         }
-        guard !layers.isEmpty else {
+        guard scriptDriven || !layers.isEmpty else {
             throw WEPuppetAnimationRuntimeError.missingLayers
         }
         guard layers.allSatisfy({ !$0.additive && !$0.blendIn && !$0.blendOut }) else {
@@ -952,6 +979,7 @@ public final class WEPuppetAnimator {
             }
         }
 
+        var localBind: [simd_float4x4] = []
         var combinedBind: [simd_float4x4] = []
         var inverseBind: [simd_float4x4] = []
         combinedBind.reserveCapacity(rig.bones.count)
@@ -965,6 +993,7 @@ public final class WEPuppetAnimator {
             guard Self.isFinite(combined), Self.isFinite(inverse) else {
                 throw WEPuppetAnimationRuntimeError.invalidBindMatrix
             }
+            if layers.isEmpty { localBind.append(local) }
             combinedBind.append(combined)
             inverseBind.append(inverse)
         }
@@ -983,6 +1012,9 @@ public final class WEPuppetAnimator {
         self.animationsByID = animationsByID
         self.inverseBindMatrices = inverseBind
         self.layers = layers.map { LayerState(authoring: $0, time: 0) }
+        self.localBindMatrices = localBind
+        self.localAngles = scriptDriven ? Array(repeating: nil, count: rig.bones.count) : []
+        self.skinMatrices = Array(repeating: matrix_identity_float4x4, count: rig.bones.count)
         self.currentCombinedBoneMatrices = combinedBind
         self.deformedPositions = mesh.vertices.map(\.position)
     }
@@ -1000,8 +1032,11 @@ public final class WEPuppetAnimator {
     @discardableResult
     public func advance(
         deltaTime: TimeInterval,
-        overrides: [String: WESceneSettingValue] = [:]
+        overrides: [String: WESceneSettingValue] = [:],
+        deformVertices: Bool = true
     ) -> [SIMD3<Float>] {
+        guard needsAdvance else { return deformedPositions }
+        needsPoseUpdate = false
         var resolved: [(index: Int, animation: WEPuppetAnimation, blend: Float)] = []
         resolved.reserveCapacity(layers.count)
 
@@ -1061,6 +1096,21 @@ public final class WEPuppetAnimator {
 
         for boneIndex in rig.bones.indices {
             let bone = rig.bones[boneIndex]
+            if layers.isEmpty {
+                // Preserve the authored basis for untouched joints. Setting a
+                // local angle replaces rotation, not translation or bind scale.
+                var local = localBindMatrices[boneIndex]
+                if let euler = localAngles[boneIndex] {
+                    let rotation = simd_float4x4(Self.quaternion(fromEuler: euler))
+                    for axis in 0..<3 {
+                        local[axis] = rotation[axis] * simd_length(local[axis])
+                    }
+                }
+                animatedCombined[boneIndex] = bone.parent.map {
+                    animatedCombined[$0] * local
+                } ?? local
+                continue
+            }
             let bindTranslation = SIMD3<Float>(
                 bone.localBindMatrix[12],
                 bone.localBindMatrix[13],
@@ -1108,7 +1158,11 @@ public final class WEPuppetAnimator {
                     + layer.rawBlend * scaleDelta
             }
 
-            rotation = simd_slerp(rotation, identityQuaternion, globalBlend)
+            if acceptsScriptAngles, let euler = localAngles[boneIndex] {
+                rotation = Self.quaternion(fromEuler: euler)
+            } else {
+                rotation = simd_slerp(rotation, identityQuaternion, globalBlend)
+            }
             let local = Self.translationMatrix(translation)
                 * simd_float4x4(rotation)
                 * Self.scaleMatrix(scale)
@@ -1118,7 +1172,10 @@ public final class WEPuppetAnimator {
         }
         currentCombinedBoneMatrices = animatedCombined
 
-        let skinMatrices = zip(animatedCombined, inverseBindMatrices).map(*)
+        for index in animatedCombined.indices {
+            skinMatrices[index] = animatedCombined[index] * inverseBindMatrices[index]
+        }
+        guard deformVertices else { return deformedPositions }
         for vertexIndex in vertices.indices {
             let vertex = vertices[vertexIndex]
             let bind = SIMD4<Float>(vertex.position, 1)

@@ -92,6 +92,7 @@ public final class WELoadedObject {
     private let staticVertexBuffer: MTLBuffer
     /// Triple-buffered copies used only by CPU-skinned Puppet geometry.
     private let puppetVertexBuffers: [MTLBuffer]
+    let skinInput: MTLBuffer?
     private var activePuppetVertexBufferIndex = 0
     public let puppetAnimator: WEPuppetAnimator?
     private let puppetBindAttachmentTranslations: [String: SIMD3<Float>]
@@ -316,6 +317,7 @@ public final class WELoadedObject {
         puppetAnimator: WEPuppetAnimator? = nil,
         puppetBindAttachmentTranslations: [String: SIMD3<Float>] = [:],
         puppetVertexBuffers: [MTLBuffer] = [],
+        skinInput: MTLBuffer? = nil,
         puppetIndexRanges: [WEPuppetIndexRange] = [],
         puppetClippedMaterialPasses: [WELoadedMaterialPass] = [],
         puppetClippingMasks: [WELoadedPuppetClippingMask] = []
@@ -330,6 +332,7 @@ public final class WELoadedObject {
         self.puppetAnimator = puppetAnimator
         self.puppetBindAttachmentTranslations = puppetBindAttachmentTranslations
         self.puppetVertexBuffers = puppetVertexBuffers
+        self.skinInput = skinInput
         self.puppetIndexRanges = puppetIndexRanges
         self.puppetClippedMaterialPasses = puppetClippedMaterialPasses
         self.puppetClippingMasks = puppetClippingMasks
@@ -386,10 +389,10 @@ public final class WELoadedObject {
         overrides: [String: WESceneSettingValue],
         frameIndex: Int
     ) {
-        guard let puppetAnimator else { return }
+        guard let puppetAnimator, puppetAnimator.needsAdvance else { return }
         let positions = puppetAnimator.advance(
             deltaTime: TimeInterval(deltaTime),
-            overrides: overrides
+            overrides: overrides, deformVertices: skinInput == nil
         )
         guard !puppetVertexBuffers.isEmpty else { return }
         activePuppetVertexBufferIndex = frameIndex % puppetVertexBuffers.count

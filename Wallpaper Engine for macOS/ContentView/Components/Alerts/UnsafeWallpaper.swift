@@ -43,7 +43,7 @@ struct UnsafeWallpaper: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("You are about to open an external \((typeStringDict[wallpaper.project.type.lowercased()] ?? "unkown source type file").lowercased()) as a wallpaper:")
                     Text("\(wallpaper.wallpaperDirectory.path(percentEncoded: false) + wallpaper.project.file)").bold()
-                    Text("Only open this wallpaper if you trust its source. Wallpaper Engine for macOS cannot control what external files do.")
+                    Text("Only open this wallpaper if you trust its source. Wallpaper Engine cannot control what external files do.")
                     Text(seconds > 0 ? "Please wait \(seconds) seconds." : "Please be aware of malware.")
                     Toggle("Don't ask again for this wallpaper", isOn: $isIgnored)
                 }

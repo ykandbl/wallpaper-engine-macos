@@ -42,9 +42,11 @@
 <a id="start"></a>
 ## 安装和导入壁纸
 
-1. 从[最新版](https://github.com/ykandbl/wallpaper-engine-macos/releases/latest)下载以 `arm64.zip` 结尾的文件。解压后，把 **Wallpaper Engine for macOS** 拖进「应用程序」。渲染工具已经内置。
-2. 把从 Steam 创意工坊下载的壁纸文件夹完整复制到 Mac。首次启动时，可以先跳过 [Windows 资源设置](#assets)。
-3. 按 <kbd>⌘</kbd> <kbd>I</kbd>，选择包含 `project.json` 的文件夹。导入后，在壁纸库里点一下这张壁纸就能使用。
+1. 从[最新版](https://github.com/ykandbl/wallpaper-engine-macos/releases/latest)下载以 `arm64.zip` 结尾的文件。解压后，把 **Wallpaper Engine** 拖进「应用程序」。渲染工具已经内置。
+2. 打开**创意工坊**，搜索或粘贴 Steam 作品链接、ID。可按分辨率、主题和特性组合筛选；点标签右侧的 ⊖ 排除不想看的内容。选好场景或视频后，点**下载并应用**。
+3. 首次使用需确认从 GitHub 下载 [DepotDownloader](https://github.com/SteamRE/DepotDownloader/releases/tag/DepotDownloader_3.4.0)（约 32 MB）。用购买了 Wallpaper Engine 的 Steam 账号扫码，或在右侧输入账号名和密码。登录由本机的下载组件处理。勾选“记住登录状态”后可复用会话，在账号菜单中可随时清除。
+
+**已经有壁纸文件？** 按 <kbd>⌘</kbd> <kbd>I</kbd>，选择包含 `project.json` 的文件夹即可。[Windows 资源](#assets)可以稍后再设置。
 
 <details>
 <summary>导入时该选哪个文件夹？</summary>
@@ -87,6 +89,8 @@ Aurora/
 <a id="features"></a>
 ## 鼠标和音乐互动
 
+**脚本驱动的骨骼动画**　有些场景靠脚本实时控制角色动作。现在能看到发丝随风摆动、衣摆跟着身体起伏，也可以用鼠标拖动作者设置的交互对象。
+
 **粒子和视差**　移动鼠标时，光点会沿着指针的轨迹慢慢散开，前景和背景也会错开移动。具体效果取决于壁纸本身。你可以在预览面板里调整粒子的数量、大小、速度和寿命。
 
 **音乐律动**　播放音乐，选一张带频谱的壁纸，首次使用时允许应用捕获系统音频（macOS 14.2 及以上）。在 **设置 → 通用** 里调节 **音频可视化输入音量**，可以改变频谱的跳动幅度，不影响播放音量。
@@ -123,8 +127,8 @@ swift test --package-path WallpaperEngineMacTests
 ```sh
 work=$(mktemp -d)
 scripts/build-tools.sh "$work"
-scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine for macOS.app" "$work" "$work/output"
-scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine for macOS.app"
+scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine.app" "$work" "$work/output"
+scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine.app"
 ```
 
 </details>

@@ -291,7 +291,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let dockMenu = NSMenu()
         dockMenu.items = [
-            .init(title: String(localized: "Show Wallpaper Engine for macOS"),
+            .init(title: String(localized: "Show Wallpaper Engine"),
                   action: #selector(openMainWindow),
                   keyEquivalent: "o"),
             .separator(),

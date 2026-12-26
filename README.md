@@ -42,9 +42,11 @@ The same library also supports [video, still image and web wallpapers](#other-wa
 <a id="start"></a>
 ## Install and import a wallpaper
 
-1. Download the file ending in `arm64.zip` from the [latest release](https://github.com/ykandbl/wallpaper-engine-macos/releases/latest). Unzip it and drag **Wallpaper Engine for macOS** into Applications. The shader tools are included.
-2. Copy the entire wallpaper folder from your Steam Workshop downloads to your Mac. You can skip the [Windows assets](#assets) prompt on first launch and come back to it later.
-3. Press <kbd>⌘</kbd> <kbd>I</kbd> and choose the folder containing `project.json`. Click the wallpaper in your library to use it.
+1. Download the file ending in `arm64.zip` from the [latest release](https://github.com/ykandbl/wallpaper-engine-macos/releases/latest). Unzip it and drag **Wallpaper Engine** into Applications. The shader tools are included.
+2. In **Workshop**, search or paste an item link or ID. Combine resolution, genre and feature filters, or click ⊖ to exclude a tag. Pick a scene or video and click **Download & Apply**.
+3. On first use, approve [DepotDownloader](https://github.com/SteamRE/DepotDownloader/releases/tag/DepotDownloader_3.4.0) (about 32 MB from GitHub). Scan the QR code or enter your Steam account name and password. Use an account that owns Wallpaper Engine. The local downloader handles authentication. Select **Remember this account** to reuse the session, or clear it from the account menu.
+
+**Already have the files?** Press <kbd>⌘</kbd> <kbd>I</kbd> and choose the folder containing `project.json`. You can set up [Windows assets](#assets) later.
 
 <details>
 <summary>Which folder do I pick? In this example, choose Aurora.</summary>
@@ -85,6 +87,8 @@ Some wallpapers use materials and effects from the Windows installation of Wallp
 <a id="features"></a>
 ## Interactive scenes
 
+**Script-driven skeletal animation.** SceneScript can animate a character’s hair and clothing in real time. In scenes that support dragging, grab an object with the mouse and watch the animation respond.
+
 **Particles and parallax.** Move the pointer to leave a trail of light or see foreground and background layers shift at different speeds. Each wallpaper defines its own effects. Adjust particle count, size, speed and lifetime in the preview panel.
 
 **Music visualizers.** Play a song and choose a wallpaper with a visualizer. Allow system audio capture when prompted (macOS 14.2+). To change how strongly the bars respond without changing speaker volume, adjust **Settings → General → Audio visualization input volume**.
@@ -121,8 +125,8 @@ To build the Apple silicon ZIP, install CMake and Ninja. These scripts compile b
 ```sh
 work=$(mktemp -d)
 scripts/build-tools.sh "$work"
-scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine for macOS.app" "$work" "$work/output"
-scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine for macOS.app"
+scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine.app" "$work" "$work/output"
+scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine.app"
 ```
 
 </details>

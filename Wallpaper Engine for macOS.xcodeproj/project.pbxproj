@@ -44,6 +44,7 @@
 		5EC47E7E2A2DB2E700120CCC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5EC47E7D2A2DB2E700120CCC /* Assets.xcassets */; };
 		5EC47E812A2DB2E700120CCC /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5EC47E802A2DB2E700120CCC /* Preview Assets.xcassets */; };
 		5EC47EAA2A2DB32900120CCC /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC47EA92A2DB32900120CCC /* ContentView.swift */; };
+		7CDE055A0000000000000001 /* WorkshopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CDE055B0000000000000001 /* WorkshopView.swift */; };
 		5EC47EAC2A2DB3E500120CCC /* WallpaperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC47EAB2A2DB3E500120CCC /* WallpaperView.swift */; };
 		5EDEBA5E2A2E2A7B003470CB /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDEBA5D2A2E2A7B003470CB /* SettingsView.swift */; };
 		5EDF1E142A93B06B006617EA /* WorkingInProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDF1E132A93B06B006617EA /* WorkingInProgress.swift */; };
@@ -75,6 +76,8 @@
 		5E51FE0001000000000000B2 /* PowerControlDispatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010C /* PowerControlDispatcher.swift */; };
 		5E51FE000100000000000494 /* SystemSignalMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000493 /* SystemSignalMonitor.swift */; };
 		5E51FE0001000000000000B3 /* WallpaperLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010D /* WallpaperLibrary.swift */; };
+		7CDE055A0000000000000003 /* WorkshopDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CDE055B0000000000000003 /* WorkshopDownload.swift */; };
+		7CDE055A0000000000000002 /* WorkshopCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CDE055B0000000000000002 /* WorkshopCore.swift */; };
 		5E51FE0001000000000000B4 /* CycleMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010E /* CycleMode.swift */; };
 		5E51FE0001000000000000B5 /* PauseOnFocusLostOverride.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE00010000000000010F /* PauseOnFocusLostOverride.swift */; };
 		5E51FE0001000000000000B6 /* PausePriority.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51FE000100000000000110 /* PausePriority.swift */; };
@@ -220,11 +223,12 @@
 		5EAF3F712A870ED400F85685 /* GeneralPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneralPage.swift; sourceTree = "<group>"; };
 		5EAF3F732A87110700F85685 /* PluginsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsPage.swift; sourceTree = "<group>"; };
 		5EB4DB872A980532000A1FEA /* ExplorerItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorerItem.swift; sourceTree = "<group>"; };
-		5EC47E762A2DB2E600120CCC /* Wallpaper Engine for macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Wallpaper Engine for macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5EC47E762A2DB2E600120CCC /* Wallpaper Engine.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Wallpaper Engine.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5EC47E7D2A2DB2E700120CCC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5EC47E802A2DB2E700120CCC /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		5EC47E872A2DB2E700120CCC /* Wallpaper_Engine_for_macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Wallpaper_Engine_for_macOS.entitlements; sourceTree = "<group>"; };
 		5EC47EA92A2DB32900120CCC /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		7CDE055B0000000000000001 /* WorkshopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkshopView.swift; sourceTree = "<group>"; };
 		5EC47EAB2A2DB3E500120CCC /* WallpaperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperView.swift; sourceTree = "<group>"; };
 		5EDEBA5D2A2E2A7B003470CB /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		5EDF1E132A93B06B006617EA /* WorkingInProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkingInProgress.swift; sourceTree = "<group>"; };
@@ -260,6 +264,8 @@
 		5E51FE00010000000000010C /* PowerControlDispatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerControlDispatcher.swift; sourceTree = "<group>"; };
 		5E51FE000100000000000493 /* SystemSignalMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemSignalMonitor.swift; sourceTree = "<group>"; };
 		5E51FE00010000000000010D /* WallpaperLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperLibrary.swift; sourceTree = "<group>"; };
+		7CDE055B0000000000000003 /* WorkshopDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkshopDownload.swift; sourceTree = "<group>"; };
+		7CDE055B0000000000000002 /* WorkshopCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkshopCore.swift; sourceTree = "<group>"; };
 		5E51FE00010000000000010E /* CycleMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleMode.swift; sourceTree = "<group>"; };
 		5E51FE00010000000000010F /* PauseOnFocusLostOverride.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PauseOnFocusLostOverride.swift; sourceTree = "<group>"; };
 		5E51FE000100000000000110 /* PausePriority.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PausePriority.swift; sourceTree = "<group>"; };
@@ -426,6 +432,7 @@
 			children = (
 				5E98F6C62A81D8B200C12E34 /* MainWindow.swift */,
 				5EC47EA92A2DB32900120CCC /* ContentView.swift */,
+				7CDE055B0000000000000001 /* WorkshopView.swift */,
 				5EA969A22A7D4BA30027B963 /* FirstLaunchView.swift */,
 				5E615E212A7D2F9700A37EB8 /* ImportPanels.swift */,
 				5E66A0DB2A8ADED400EE79D6 /* Components */,
@@ -471,6 +478,8 @@
 				5E51FE00010000000000010C /* PowerControlDispatcher.swift */,
 				5E51FE000100000000000493 /* SystemSignalMonitor.swift */,
 				5E51FE00010000000000010D /* WallpaperLibrary.swift */,
+				7CDE055B0000000000000003 /* WorkshopDownload.swift */,
+				7CDE055B0000000000000002 /* WorkshopCore.swift */,
 				5E51FE00010000000000010E /* CycleMode.swift */,
 				5E51FE00010000000000010F /* PauseOnFocusLostOverride.swift */,
 				5E51FE000100000000000110 /* PausePriority.swift */,
@@ -710,7 +719,7 @@
 		5EC47E772A2DB2E600120CCC /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5EC47E762A2DB2E600120CCC /* Wallpaper Engine for macOS.app */,
+				5EC47E762A2DB2E600120CCC /* Wallpaper Engine.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -787,8 +796,8 @@
 			dependencies = (
 			);
 			name = "Wallpaper Engine for macOS";
-			productName = "Wallpaper Engine for macOS";
-			productReference = 5EC47E762A2DB2E600120CCC /* Wallpaper Engine for macOS.app */;
+			productName = "Wallpaper Engine";
+			productReference = 5EC47E762A2DB2E600120CCC /* Wallpaper Engine.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -869,6 +878,7 @@
 				5EA969A32A7D4BA30027B963 /* FirstLaunchView.swift in Sources */,
 				5E66A0E42A8BA27600EE79D6 /* FilterResultsViewModel.swift in Sources */,
 				5EC47EAA2A2DB32900120CCC /* ContentView.swift in Sources */,
+				7CDE055A0000000000000001 /* WorkshopView.swift in Sources */,
 				5EA310FC2A88E116001A65F4 /* SceneWallpaperView.swift in Sources */,
 				DAEE29C62A9CB52100633898 /* WebWallpaperViewModel.swift in Sources */,
 				5E32ABFE2A4D595D00A0EEEC /* FilterResults.swift in Sources */,
@@ -903,6 +913,8 @@
 				5E51FE0001000000000000B2 /* PowerControlDispatcher.swift in Sources */,
 				5E51FE000100000000000494 /* SystemSignalMonitor.swift in Sources */,
 				5E51FE0001000000000000B3 /* WallpaperLibrary.swift in Sources */,
+				7CDE055A0000000000000003 /* WorkshopDownload.swift in Sources */,
+				7CDE055A0000000000000002 /* WorkshopCore.swift in Sources */,
 				5E51FE0001000000000000B4 /* CycleMode.swift in Sources */,
 				5E51FE0001000000000000B5 /* PauseOnFocusLostOverride.swift in Sources */,
 				5E51FE0001000000000000B6 /* PausePriority.swift in Sources */,
@@ -1149,14 +1161,14 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 9;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Wallpaper Engine for macOS/Preview Content\"";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Wallpaper-Engine-for-macOS-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Wallpaper Engine for macOS";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wallpaper Engine";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = NO;
@@ -1166,11 +1178,11 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 0.5.5;
+				MARKETING_VERSION = 0.5.6;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.openwallpaperengine.mac";
 				PRODUCT_MODULE_NAME = "$(PRODUCT_NAME:c99extidentifier)";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = "Wallpaper Engine";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};
@@ -1186,14 +1198,14 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 9;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Wallpaper Engine for macOS/Preview Content\"";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Wallpaper-Engine-for-macOS-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Wallpaper Engine for macOS";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wallpaper Engine";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = NO;
@@ -1203,10 +1215,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 0.5.5;
+				MARKETING_VERSION = 0.5.6;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.openwallpaperengine.mac";
 				PRODUCT_MODULE_NAME = "$(PRODUCT_NAME:c99extidentifier)";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = "Wallpaper Engine";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};

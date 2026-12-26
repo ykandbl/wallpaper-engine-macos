@@ -147,7 +147,7 @@ final class WECoreAudioTapCaptureBackend: WEAudioCaptureBackend, @unchecked Send
         let description = CATapDescription(
             stereoGlobalTapButExcludeProcesses: []
         )
-        description.name = "Wallpaper Engine for macOS · Audio Visualizer"
+        description.name = "Wallpaper Engine · Audio Visualizer"
         description.isPrivate = true
         description.muteBehavior = .unmuted
 
@@ -171,7 +171,7 @@ final class WECoreAudioTapCaptureBackend: WEAudioCaptureBackend, @unchecked Send
         // pause/resume may create the next generation immediately.
         let aggregateDescription: [String: Any] = [
             kAudioAggregateDeviceNameKey:
-                "Wallpaper Engine for macOS · Audio Tap",
+                "Wallpaper Engine · Audio Tap",
             kAudioAggregateDeviceUIDKey:
                 "org.openwallpaperengine.mac.audio-tap.\(UUID().uuidString)",
             kAudioAggregateDeviceIsPrivateKey: true,

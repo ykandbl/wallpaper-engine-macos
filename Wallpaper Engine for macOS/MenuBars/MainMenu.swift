@@ -12,10 +12,10 @@ extension AppDelegate {
     func setMainMenu() {
         // 主菜单
         let appMenu = NSMenuItem()
-        appMenu.submenu = NSMenu(title: "Wallpaper Engine for macOS")
+        appMenu.submenu = NSMenu(title: "Wallpaper Engine")
         appMenu.submenu?.items = [
             // 在此处添加子菜单项
-            .init(title: String(localized: "About Wallpaper Engine for macOS"), action: #selector(self.showAboutUs), keyEquivalent: ""),
+            .init(title: String(localized: "About Wallpaper Engine"), action: #selector(self.showAboutUs), keyEquivalent: ""),
             .separator(),
             .init(title: String(localized: "Settings..."), action: #selector(openSettingsWindow), keyEquivalent: ","),
             .separator(),

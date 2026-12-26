@@ -19,6 +19,39 @@ enum SceneScriptValueKind: String, Equatable {
 
 struct ScriptTransformer {
 
+    static let installBoneBindings = #"""
+    (function(rigs, laneCount) {
+      const buffer = new Float32Array(laneCount);
+      // Non-rig layers may still be queried by a shared controller.
+      for (const layer of Object.values(globalThis.__sceneLayersById)) {
+        layer.getBoneIndex = function() { return -1; };
+      }
+      let offset = 0;
+      for (const rig of rigs) {
+        const base = offset, names = rig.names;
+        offset += 4 * names.length;
+        const layer = globalThis.__sceneLayersById[String(rig.id)];
+        if (!layer) continue;
+        const indices = Object.create(null);
+        for (let i = 0; i < names.length; ++i) {
+          if (indices[names[i]] === undefined) indices[names[i]] = i;
+        }
+        layer.getBoneIndex = function(name) {
+          const i = indices[name];
+          return i === undefined ? -1 : i;
+        };
+        layer.setLocalBoneAngles = function(i, angles) {
+          if (!Number.isInteger(i) || i < 0 || i >= names.length || !angles) return;
+          const x = angles.x, y = angles.y, z = angles.z;
+          if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+          const p = base + 4 * i;
+          buffer[p] = x; buffer[p + 1] = y; buffer[p + 2] = z; buffer[p + 3] = 1;
+        };
+      }
+      return buffer;
+    })
+    """#
+
     /// Shared objects live outside individual script closures. This mirrors the
     /// official runtime contract: top-level variables remain isolated, while
     /// `thisLayer`, `thisScene.getLayer(...)`, `input`, and `shared` refer to

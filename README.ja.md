@@ -42,9 +42,11 @@ Wallpaper Engine for macOS は、Windows 版のシーンレンダラーを Swift
 <a id="start"></a>
 ## インストールして壁紙を使う
 
-1. [最新リリース](https://github.com/ykandbl/wallpaper-engine-macos/releases/latest)からファイル名が `arm64.zip` で終わるものをダウンロードします。解凍して **Wallpaper Engine for macOS** を「アプリケーション」に移動します。シェーダーツールは同梱済みです。
-2. ワークショップからダウンロードした壁紙のフォルダを丸ごと Mac にコピーします。初回起動時の [Windows 版の素材](#assets)の設定は後回しにできます。
-3. <kbd>⌘</kbd> <kbd>I</kbd> を押して `project.json` が入ったフォルダを選びます。ライブラリで取り込んだ壁紙をクリックすると、デスクトップに表示されます。
+1. [最新リリース](https://github.com/ykandbl/wallpaper-engine-macos/releases/latest)からファイル名が `arm64.zip` で終わるものをダウンロードします。解凍して **Wallpaper Engine** を「アプリケーション」に移動します。シェーダーツールは同梱済みです。
+2. **ワークショップ**で検索するか、作品リンクまたは ID を貼り付けます。解像度、ジャンル、機能を組み合わせて絞り込み、⊖ でタグを除外できます。シーンまたは動画を選び、**ダウンロードして適用**をクリックします。
+3. 初回のみ GitHub から [DepotDownloader](https://github.com/SteamRE/DepotDownloader/releases/tag/DepotDownloader_3.4.0)（約 32 MB）を取得します。Wallpaper Engine を購入した Steam アカウントで QR コードをスキャンするか、アカウント名とパスワードを入力します。認証はローカルのツールが処理します。ログイン状態を保存した場合はアカウントメニューから消去できます。
+
+**すでにファイルがある場合**は <kbd>⌘</kbd> <kbd>I</kbd> を押して `project.json` を含むフォルダを選びます。[Windows 版の素材](#assets)は後から設定できます。
 
 <details>
 <summary>どのフォルダを選ぶ？ 下の例では Aurora を選びます</summary>
@@ -85,6 +87,8 @@ Windows 版 Wallpaper Engine に付属する素材やエフェクトを使う壁
 <a id="features"></a>
 ## マウスや音楽に反応する壁紙
 
+**スクリプトによるボーンアニメーション**　SceneScript で髪や衣装の動きをリアルタイムに描画します。ドラッグに対応したシーンでは、マウスでオブジェクトを動かすと、その動きに合わせてアニメーションも変化します。
+
 **パーティクルと視差**　マウスを動かすと、光の粒が尾を引いたり、手前と奥の景色が違う速さで動いたりします。演出は壁紙ごとに異なります。プレビュー画面で粒子の数、大きさ、速度、寿命を調整できます。
 
 **音楽との連動**　音楽を流してスペクトラム表示のある壁紙を選び、初回にシステム音声の取得を許可します（macOS 14.2 以降）。スピーカーの音量を変えずにバーの振れ幅を調整するには、**Settings → General → Audio visualization input volume** を使います。
@@ -121,8 +125,8 @@ Apple シリコン向け ZIP の作成には CMake と Ninja が必要です。�
 ```sh
 work=$(mktemp -d)
 scripts/build-tools.sh "$work"
-scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine for macOS.app" "$work" "$work/output"
-scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine for macOS.app"
+scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine.app" "$work" "$work/output"
+scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine.app"
 ```
 
 </details>

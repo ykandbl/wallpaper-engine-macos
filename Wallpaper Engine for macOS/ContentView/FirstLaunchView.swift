@@ -17,7 +17,7 @@ struct FirstLaunchView: View {
     var body: some View {
         VStack {
             VStack(spacing: 5) {
-                Text("Welcome to Wallpaper Engine for macOS")
+                Text("Welcome to Wallpaper Engine")
                     .font(.largeTitle)
                 Divider()
             }

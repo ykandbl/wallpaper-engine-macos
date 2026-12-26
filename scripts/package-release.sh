@@ -1,7 +1,7 @@
 #!/bin/bash
 # Package a Release build with the output of build-tools.sh. Run from the repository root.
 set -euo pipefail
-name="Wallpaper Engine for macOS"
+name="Wallpaper Engine"
 src="${1:?Pass the .app, tools directory and empty output directory}"
 tools="${2:?Missing tools directory}"
 out="${3:?Missing output directory}"
@@ -26,6 +26,6 @@ plutil -create xml1 "$out/signing.plist"
 plutil -insert 'com\.apple\.security\.device\.audio-input' -bool YES "$out/signing.plist"
 codesign -f -s - --options runtime --entitlements "$out/signing.plist" "$app"
 codesign --verify --strict --deep "$app"
-pkg="Wallpaper-Engine-for-macOS-$version-arm64.zip"
+pkg="Wallpaper-Engine-$version-arm64.zip"
 (cd "$out/dist" && /usr/bin/zip -q -ry -X "../$pkg" .)
 (cd "$out" && shasum -a 256 "$pkg" > SHA256SUMS.txt && cat SHA256SUMS.txt)

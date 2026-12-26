@@ -222,6 +222,105 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         XCTAssertEqual(hidden[0].x, 0, accuracy: 0.0001)
     }
 
+    private func scriptRig() throws -> WEPuppetStaticMesh {
+        let identity: [Float] = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]
+        var translated = identity
+        translated[12] = 1
+        return WEPuppetStaticMesh(
+            vertices: [.init(position: SIMD3(2,0,0), texCoord: .zero,
+                             blendIndices: SIMD4(1,0,0,0))],
+            indices: [0,0,0], rig: WEPuppetRig(
+                bones: [.init(name: "base", parent: nil, localBindMatrix: identity),
+                        .init(name: "tip", parent: 0, localBindMatrix: translated)],
+                animations: []
+            )
+        )
+    }
+
+    func testCompleteSkeletonWithoutAnimationBlock() throws {
+        let source = makeAnimatedMDLV23()
+        let clip = try XCTUnwrap(source.range(of: Data("MDLA0006".utf8)))
+        var data = Data(source[..<clip.lowerBound])
+        let header = try XCTUnwrap(data.range(of: Data("MDLS0004\0".utf8)))
+        var end = UInt32(data.count - 1).littleEndian
+        withUnsafeBytes(of: &end) { data.replaceSubrange(header.upperBound..<(header.upperBound + 4), with: $0) }
+        let mesh = try WEPuppetStaticMeshParser.parse(data)
+        XCTAssertNil(mesh.rigIssue)
+        XCTAssertEqual(mesh.rig?.bones.map(\.name), ["root"])
+        XCTAssertEqual(mesh.rig?.animations, [])
+        XCTAssertThrowsError(try WEPuppetAnimator(mesh: mesh, layers: []))
+        XCTAssertNoThrow(try WEPuppetAnimator(mesh: mesh, layers: [], scriptDriven: true))
+        data.removeLast(2)
+        XCTAssertNil(try WEPuppetStaticMeshParser.parse(data).rig)
+        var bad = source
+        bad.replaceSubrange(clip, with: Data("MDLA0999".utf8))
+        XCTAssertEqual(try WEPuppetStaticMeshParser.parse(bad).rigIssue, .unsupportedAnimationVersion("MDLA0999"))
+    }
+
+    func testScriptRadiansPropagateThroughParentAndPersist() throws {
+        let rig = try WEPuppetAnimator(mesh: scriptRig(), layers: [], scriptDriven: true)
+        XCTAssertEqual(rig.advance(deltaTime: 1)[0], SIMD3(2,0,0))
+        rig.setLocalBoneAngles(1, SIMD3(0,0,.pi/2))
+        let a = rig.advance(deltaTime: 0)[0]
+        XCTAssertEqual(a.x, 1, accuracy: 0.0001)
+        XCTAssertEqual(a.y, 1, accuracy: 0.0001)
+        rig.setLocalBoneAngles(0, SIMD3(0,0,.pi/2))
+        rig.setLocalBoneAngles(1, SIMD3(0,0,.nan))
+        rig.setLocalBoneAngles(-1, .zero)
+        rig.setLocalBoneAngles(2, .zero)
+        let b = rig.advance(deltaTime: 0.02)[0]
+        XCTAssertEqual(b.x, -1, accuracy: 0.0001)
+        XCTAssertEqual(b.y, 1, accuracy: 0.0001)
+        XCTAssertEqual(rig.advance(deltaTime: 0.02)[0], b)
+        rig.setLocalBoneAngles(0, .zero)
+        rig.setLocalBoneAngles(1, .zero)
+        XCTAssertEqual(rig.advance(deltaTime: 0.02)[0], SIMD3(2,0,0))
+    }
+
+    func testCrossLayerBoneScriptBatchesWritesAndRejectsBadIndices() throws {
+        let engine = ScriptEngine()
+        let a = try WEPuppetAnimator(mesh: scriptRig(), layers: [], scriptDriven: true)
+        let b = try WEPuppetAnimator(mesh: scriptRig(), layers: [], scriptDriven: true)
+        let size = SIMD2<Float>(640, 480)
+        let source: [String: Any] = ["id": 9, "name": "controller"]
+        engine.configureSceneLayers([source, ["id": 10, "name": "first"], ["id": 11, "name": "second"]], canvasSize: size)
+        engine.configureScriptBones([(10, a), (11, b)])
+        let controller = engine.createPropertyScript(
+            source: #"""
+            export function update(value) {
+                const p = thisScene.getLayer("first"), q = thisScene.getLayer("second");
+                if (p.getBoneIndex("missing") !== -1 || p.getBoneIndex("base") !== 0 ||
+                    p.getBoneIndex("toString") !== -1) return false;
+                const i = p.getBoneIndex("tip");
+                p.setLocalBoneAngles(i, new Vec3(0,0,-0.4));
+                p.setLocalBoneAngles(i, new Vec3(0,0,Math.PI/2));
+                p.setLocalBoneAngles(2, new Vec3(0,0,Math.PI));
+                p.setLocalBoneAngles(i, {x: 0, y: 0, z: Infinity});
+                q.setLocalBoneAngles(0.25, new Vec3(0,0,Math.PI));
+                return true;
+            }
+            """#, scriptProperties: [:], initialValue: true, layerSeed: source,
+            canvasSize: size, property: .visible
+        )
+        for i in 0...1 {
+            engine.tickLayer(handle: controller, time: Double(i), deltaTime: 0.02, fps: 50)
+            engine.applyScriptBones()
+        }
+        let v = a.advance(deltaTime: 0.02)[0]
+        XCTAssertEqual(v.x, 1, accuracy: 0.0001)
+        XCTAssertEqual(v.y, 1, accuracy: 0.0001)
+        XCTAssertEqual(b.advance(deltaTime: 0.02)[0], SIMD3(2,0,0))
+    }
+
+    func testScriptOnlyPaletteCanSkipCPUDeformation() throws {
+        let a = try WEPuppetAnimator(mesh: scriptRig(), layers: [], scriptDriven: true)
+        a.setLocalBoneAngles(0, SIMD3(0,0,.pi/2))
+        let vertices = a.advance(deltaTime: 0.02, deformVertices: false)
+        XCTAssertEqual(vertices[0], SIMD3(2,0,0))
+        XCTAssertEqual(a.skinMatrices[1].columns.0.y, 1, accuracy: 0.0001)
+        XCTAssertEqual(a.skinMatrices[1].columns.0.x, 0, accuracy: 0.0001)
+    }
+
     private func makeAnimatedMDLV23(
         meshExtension: Data? = nil,
         modelHeader: String = "MDLV0023",

@@ -591,7 +591,13 @@ public final class WEUniformBinder {
         buffer.withUnsafeBufferPointer { ptr in
             switch stage {
             case .vertex:
-                encoder.setVertexBytes(ptr.baseAddress!, length: buffer.count, index: ubo.bufferIndex)
+                // A 64-joint palette plus MVP exceeds Metal's inline byte limit.
+                if buffer.count > 4096 {
+                    let storage = encoder.device.makeBuffer(bytes: ptr.baseAddress!, length: buffer.count, options: .storageModeShared)
+                    encoder.setVertexBuffer(storage, offset: 0, index: ubo.bufferIndex)
+                } else {
+                    encoder.setVertexBytes(ptr.baseAddress!, length: buffer.count, index: ubo.bufferIndex)
+                }
             case .fragment:
                 encoder.setFragmentBytes(ptr.baseAddress!, length: buffer.count, index: ubo.bufferIndex)
             }

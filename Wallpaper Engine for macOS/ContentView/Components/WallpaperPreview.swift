@@ -10,7 +10,8 @@ import SwiftUI
 struct WallpaperPreview: SubviewOfContentView {
     @ObservedObject var viewModel: ContentViewModel
     @ObservedObject var wallpaperViewModel: WallpaperViewModel
-    @ObservedObject var propertiesViewModel = AppDelegate.shared.propertiesViewModel
+    private let propertiesViewModel = AppDelegate.shared.propertiesViewModel
+    @State private var hasProperties = false
     
     @Environment(\.undoManager) var undoManager
     
@@ -188,9 +189,9 @@ struct WallpaperPreview: SubviewOfContentView {
                     VStack(spacing: 16) {
                         // Dynamic wallpaper properties from project.json
                         if wallpaperViewModel.currentWallpaper.project.type.lowercased() == "scene",
-                           propertiesViewModel.hasProperties {
+                           hasProperties {
                             WallpaperPropertiesPanel(viewModel: propertiesViewModel)
-                                .frame(maxHeight: 300)
+                                .frame(height: 300)
                         } else {
                             Text("当前壁纸无可调参数")
                                 .font(.footnote)
@@ -296,6 +297,7 @@ struct WallpaperPreview: SubviewOfContentView {
             }
             .padding()
         }
+        .onReceive(propertiesViewModel.$hasProperties.removeDuplicates()) { hasProperties = $0 }
         .task(
             id: wallpaperViewModel.currentWallpaper.wallpaperDirectory
                 .standardizedFileURL.path

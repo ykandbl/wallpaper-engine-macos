@@ -1,6 +1,196 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Workshop filters" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "工坊筛选"}}, "ja": {"stringUnit": {"state": "translated", "value": "ワークショップの絞り込み"}}}},
+    "Any filter value" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "全部"}}, "ja": {"stringUnit": {"state": "translated", "value": "すべて"}}}},
+    "Steam sign-in handled locally by" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "登录由本机组件处理"}}, "ja": {"stringUnit": {"state": "translated", "value": "ローカル認証ツール"}}}},
+    "Connect to Steam" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "连接 Steam"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam に接続"}}}},
+    "Scan to sign in" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "扫码登录"}}, "ja": {"stringUnit": {"state": "translated", "value": "QR コードでログイン"}}}},
+    "Sign in with account" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "账号登录"}}, "ja": {"stringUnit": {"state": "translated", "value": "アカウントでログイン"}}}},
+    "Local sign-in via" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "本机登录组件"}}, "ja": {"stringUnit": {"state": "translated", "value": "ローカル認証ツール"}}}},
+    "First use: download from GitHub" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "首次使用需从 GitHub 下载"}}, "ja": {"stringUnit": {"state": "translated", "value": "初回のみ GitHub から取得"}}}},
+    "Getting QR code…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在获取二维码…"}}, "ja": {"stringUnit": {"state": "translated", "value": "QR コードを取得中…"}}}},
+    "Refresh QR code" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "刷新二维码"}}, "ja": {"stringUnit": {"state": "translated", "value": "QR コードを更新"}}}},
+    "Enable downloads" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "启用工坊下载"}}, "ja": {"stringUnit": {"state": "translated", "value": "ダウンロードを有効化"}}}},
+    "Scan with the Steam mobile app" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "使用 Steam 手机应用扫码"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam モバイルアプリでスキャン"}}}},
+    "Confirm this sign-in in Steam Mobile." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请在 Steam 手机应用中确认本次登录。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam モバイルアプリでログインを承認してください。"}}}},
+    "Connecting to Steam…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在连接 Steam…"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam に接続中…"}}}},
+    "Back to QR sign-in" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "返回扫码登录"}}, "ja": {"stringUnit": {"state": "translated", "value": "QR コードに戻る"}}}},
+    "Enter the Steam Guard code from Steam Mobile or email." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请输入 Steam 手机应用或邮件中的令牌验证码。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam モバイルアプリまたはメールの認証コードを入力してください。"}}}},
+    "Confirm" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "确认"}}, "ja": {"stringUnit": {"state": "translated", "value": "確認"}}}},
+    "Signed in. Enter the Steam account name you just used to reuse this session." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "扫码成功。填写刚才使用的 Steam 登录名，下次就不用扫码了。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログインしました。次回も利用するには Steam アカウント名を入力してください。"}}}},
+    "Steam account name" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 账号名"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam アカウント名"}}}},
+    "Save account" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "保存账号"}}, "ja": {"stringUnit": {"state": "translated", "value": "アカウントを保存"}}}},
+    "Password" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "密码"}}, "ja": {"stringUnit": {"state": "translated", "value": "パスワード"}}}},
+    "Remember this account" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "记住登录状态"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログイン状態を保存"}}}},
+    "Keep this session for Workshop downloads." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "保留登录状态，方便以后下载壁纸。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ワークショップ用にログイン状態を保存します。"}}}},
+    "Sign in" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "登录"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログイン"}}}},
+    "Help with sign-in" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "登录遇到问题？"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログインできない場合"}}}},
+    "Sign-in failed. Check your Steam account or try the QR code." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "登录失败，请检查账号和密码，或改用扫码登录。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログインできません。アカウントを確認するか QR コードをお試しください。"}}}},
+    "Steam connected" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 已连接"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam に接続しました"}}}},
+    "Switch account" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "切换账号"}}, "ja": {"stringUnit": {"state": "translated", "value": "アカウントを切り替え"}}}},
+    "Filters" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "筛选"}}, "ja": {"stringUnit": {"state": "translated", "value": "フィルター"}}}},
+    "Category" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "作品类别"}}, "ja": {"stringUnit": {"state": "translated", "value": "カテゴリー"}}}},
+    "Asset type" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "素材类型"}}, "ja": {"stringUnit": {"state": "translated", "value": "素材の種類"}}}},
+    "Age rating" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "年龄分级"}}, "ja": {"stringUnit": {"state": "translated", "value": "年齢区分"}}}},
+    "Asset genre" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "素材主题"}}, "ja": {"stringUnit": {"state": "translated", "value": "素材ジャンル"}}}},
+    "Script type" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "脚本类型"}}, "ja": {"stringUnit": {"state": "translated", "value": "スクリプトの種類"}}}},
+    "Features" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "特性"}}, "ja": {"stringUnit": {"state": "translated", "value": "機能"}}}},
+    "Genre" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "主题"}}, "ja": {"stringUnit": {"state": "translated", "value": "ジャンル"}}}},
+    "Exclude this tag" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "排除此标签"}}, "ja": {"stringUnit": {"state": "translated", "value": "このタグを除外"}}}},
+    "Clear search" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "清空搜索"}}, "ja": {"stringUnit": {"state": "translated", "value": "検索を消去"}}}},
+    "Most popular" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "最热门"}}, "ja": {"stringUnit": {"state": "translated", "value": "人気順"}}}},
+    "Last updated" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "最近更新"}}, "ja": {"stringUnit": {"state": "translated", "value": "更新順"}}}},
+    "Top rated" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "好评优先"}}, "ja": {"stringUnit": {"state": "translated", "value": "評価順"}}}},
+    "Time period" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "统计周期"}}, "ja": {"stringUnit": {"state": "translated", "value": "集計期間"}}}},
+    "Today" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "今天"}}, "ja": {"stringUnit": {"state": "translated", "value": "今日"}}}},
+    "Past week" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "过去一周"}}, "ja": {"stringUnit": {"state": "translated", "value": "過去 1 週間"}}}},
+    "Past month" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "过去一个月"}}, "ja": {"stringUnit": {"state": "translated", "value": "過去 1 か月"}}}},
+    "3 months" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "过去三个月"}}, "ja": {"stringUnit": {"state": "translated", "value": "過去 3 か月"}}}},
+    "6 months" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "过去半年"}}, "ja": {"stringUnit": {"state": "translated", "value": "過去 6 か月"}}}},
+    "Past year" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "过去一年"}}, "ja": {"stringUnit": {"state": "translated", "value": "過去 1 年"}}}},
+    "All time" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "全部时间"}}, "ja": {"stringUnit": {"state": "translated", "value": "全期間"}}}},
+    "Back to Workshop" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "返回创意工坊"}}, "ja": {"stringUnit": {"state": "translated", "value": "ワークショップに戻る"}}}},
+    "Results on Steam" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 匹配结果数"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam の検索結果数"}}}},
+    "Reset filters" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "重置筛选"}}, "ja": {"stringUnit": {"state": "translated", "value": "フィルターをリセット"}}}},
+    "Install download tool" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "安装下载组件"}}, "ja": {"stringUnit": {"state": "translated", "value": "ツールをインストール"}}}},
+    "Get the tool to sign in" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "安装后即可扫码登录"}}, "ja": {"stringUnit": {"state": "translated", "value": "ツールの取得後にスキャンできます"}}}},
+    "WorkshopTag.Wallpaper" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "壁纸"}}, "ja": {"stringUnit": {"state": "translated", "value": "壁紙"}}, "en": {"stringUnit": {"state": "translated", "value": "Wallpaper"}}}},
+    "WorkshopTag.Scene" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "场景"}}, "ja": {"stringUnit": {"state": "translated", "value": "シーン"}}, "en": {"stringUnit": {"state": "translated", "value": "Scene"}}}},
+    "WorkshopTag.Video" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "视频"}}, "ja": {"stringUnit": {"state": "translated", "value": "動画"}}, "en": {"stringUnit": {"state": "translated", "value": "Video"}}}},
+    "WorkshopTag.Web" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "网页"}}, "ja": {"stringUnit": {"state": "translated", "value": "ウェブ"}}, "en": {"stringUnit": {"state": "translated", "value": "Web"}}}},
+    "WorkshopTag.Application" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "应用程序"}}, "ja": {"stringUnit": {"state": "translated", "value": "アプリ"}}, "en": {"stringUnit": {"state": "translated", "value": "Application"}}}},
+    "WorkshopTag.Preset" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "预设"}}, "ja": {"stringUnit": {"state": "translated", "value": "プリセット"}}, "en": {"stringUnit": {"state": "translated", "value": "Preset"}}}},
+    "WorkshopTag.Asset" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "素材"}}, "ja": {"stringUnit": {"state": "translated", "value": "素材"}}, "en": {"stringUnit": {"state": "translated", "value": "Asset"}}}},
+    "WorkshopTag.Everyone" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "所有人"}}, "ja": {"stringUnit": {"state": "translated", "value": "全年齢"}}, "en": {"stringUnit": {"state": "translated", "value": "Everyone"}}}},
+    "WorkshopTag.Questionable" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "可能不适宜"}}, "ja": {"stringUnit": {"state": "translated", "value": "要注意"}}, "en": {"stringUnit": {"state": "translated", "value": "Questionable"}}}},
+    "WorkshopTag.Mature" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "限制级"}}, "ja": {"stringUnit": {"state": "translated", "value": "成人向け"}}, "en": {"stringUnit": {"state": "translated", "value": "Mature"}}}},
+    "WorkshopTag.Standard ratings" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "默认（不含限制级）"}}, "ja": {"stringUnit": {"state": "translated", "value": "標準（成人向けを除く）"}}, "en": {"stringUnit": {"state": "translated", "value": "Default (no Mature)"}}}},
+    "WorkshopTag.All ratings" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "全部分级"}}, "ja": {"stringUnit": {"state": "translated", "value": "すべての年齢区分"}}, "en": {"stringUnit": {"state": "translated", "value": "All ratings"}}}},
+    "WorkshopTag.Approved" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "官方精选"}}, "ja": {"stringUnit": {"state": "translated", "value": "承認済み"}}, "en": {"stringUnit": {"state": "translated", "value": "Approved"}}}},
+    "WorkshopTag.Audio responsive" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "音频响应"}}, "ja": {"stringUnit": {"state": "translated", "value": "音声応答"}}, "en": {"stringUnit": {"state": "translated", "value": "Audio responsive"}}}},
+    "WorkshopTag.Customizable" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "可自定义"}}, "ja": {"stringUnit": {"state": "translated", "value": "カスタマイズ可"}}, "en": {"stringUnit": {"state": "translated", "value": "Customizable"}}}},
+    "WorkshopTag.Media Integration" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "媒体集成"}}, "ja": {"stringUnit": {"state": "translated", "value": "メディア連携"}}, "en": {"stringUnit": {"state": "translated", "value": "Media Integration"}}}},
+    "WorkshopTag.Video Texture" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "视频纹理"}}, "ja": {"stringUnit": {"state": "translated", "value": "動画テクスチャ"}}, "en": {"stringUnit": {"state": "translated", "value": "Video Texture"}}}},
+    "WorkshopTag.Puppet Warp" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "操控变形"}}, "ja": {"stringUnit": {"state": "translated", "value": "パペットワープ"}}, "en": {"stringUnit": {"state": "translated", "value": "Puppet Warp"}}}},
+    "WorkshopTag.User Shortcut" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "用户快捷方式"}}, "ja": {"stringUnit": {"state": "translated", "value": "ショートカット"}}, "en": {"stringUnit": {"state": "translated", "value": "User Shortcut"}}}},
+    "WorkshopTag.Asset Pack" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "素材包"}}, "ja": {"stringUnit": {"state": "translated", "value": "素材パック"}}, "en": {"stringUnit": {"state": "translated", "value": "Asset Pack"}}}},
+    "WorkshopTag.Anime" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "动漫"}}, "ja": {"stringUnit": {"state": "translated", "value": "アニメ"}}, "en": {"stringUnit": {"state": "translated", "value": "Anime"}}}},
+    "WorkshopTag.Landscape" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "风景"}}, "ja": {"stringUnit": {"state": "translated", "value": "風景"}}, "en": {"stringUnit": {"state": "translated", "value": "Landscape"}}}},
+    "WorkshopTag.Game" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "游戏"}}, "ja": {"stringUnit": {"state": "translated", "value": "ゲーム"}}, "en": {"stringUnit": {"state": "translated", "value": "Game"}}}},
+    "WorkshopTag.Nature" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "自然"}}, "ja": {"stringUnit": {"state": "translated", "value": "自然"}}, "en": {"stringUnit": {"state": "translated", "value": "Nature"}}}},
+    "WorkshopTag.Music" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "音乐"}}, "ja": {"stringUnit": {"state": "translated", "value": "音楽"}}, "en": {"stringUnit": {"state": "translated", "value": "Music"}}}},
+    "WorkshopTag.Relaxing" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "舒缓"}}, "ja": {"stringUnit": {"state": "translated", "value": "癒やし"}}, "en": {"stringUnit": {"state": "translated", "value": "Relaxing"}}}},
+    "WorkshopTag.Cyberpunk" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "赛博朋克"}}, "ja": {"stringUnit": {"state": "translated", "value": "サイバーパンク"}}, "en": {"stringUnit": {"state": "translated", "value": "Cyberpunk"}}}},
+    "WorkshopTag.Sci-Fi" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "科幻"}}, "ja": {"stringUnit": {"state": "translated", "value": "SF"}}, "en": {"stringUnit": {"state": "translated", "value": "Sci-Fi"}}}},
+    "WorkshopTag.Fantasy" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "奇幻"}}, "ja": {"stringUnit": {"state": "translated", "value": "ファンタジー"}}, "en": {"stringUnit": {"state": "translated", "value": "Fantasy"}}}},
+    "WorkshopTag.Abstract" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "抽象"}}, "ja": {"stringUnit": {"state": "translated", "value": "抽象"}}, "en": {"stringUnit": {"state": "translated", "value": "Abstract"}}}},
+    "WorkshopTag.Animal" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "动物"}}, "ja": {"stringUnit": {"state": "translated", "value": "動物"}}, "en": {"stringUnit": {"state": "translated", "value": "Animal"}}}},
+    "WorkshopTag.Cartoon" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "卡通"}}, "ja": {"stringUnit": {"state": "translated", "value": "カートゥーン"}}, "en": {"stringUnit": {"state": "translated", "value": "Cartoon"}}}},
+    "WorkshopTag.Girls" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "女性角色"}}, "ja": {"stringUnit": {"state": "translated", "value": "女性キャラクター"}}, "en": {"stringUnit": {"state": "translated", "value": "Girls"}}}},
+    "WorkshopTag.Guys" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "男性角色"}}, "ja": {"stringUnit": {"state": "translated", "value": "男性キャラクター"}}, "en": {"stringUnit": {"state": "translated", "value": "Guys"}}}},
+    "WorkshopTag.Medieval" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "中世纪"}}, "ja": {"stringUnit": {"state": "translated", "value": "中世"}}, "en": {"stringUnit": {"state": "translated", "value": "Medieval"}}}},
+    "WorkshopTag.Memes" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "表情包"}}, "ja": {"stringUnit": {"state": "translated", "value": "ミーム"}}, "en": {"stringUnit": {"state": "translated", "value": "Memes"}}}},
+    "WorkshopTag.Pixel art" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "像素风"}}, "ja": {"stringUnit": {"state": "translated", "value": "ピクセルアート"}}, "en": {"stringUnit": {"state": "translated", "value": "Pixel art"}}}},
+    "WorkshopTag.Retro" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "复古"}}, "ja": {"stringUnit": {"state": "translated", "value": "レトロ"}}, "en": {"stringUnit": {"state": "translated", "value": "Retro"}}}},
+    "WorkshopTag.Sports" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "运动"}}, "ja": {"stringUnit": {"state": "translated", "value": "スポーツ"}}, "en": {"stringUnit": {"state": "translated", "value": "Sports"}}}},
+    "WorkshopTag.Technology" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "科技"}}, "ja": {"stringUnit": {"state": "translated", "value": "テクノロジー"}}, "en": {"stringUnit": {"state": "translated", "value": "Technology"}}}},
+    "WorkshopTag.Television" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "影视"}}, "ja": {"stringUnit": {"state": "translated", "value": "テレビ"}}, "en": {"stringUnit": {"state": "translated", "value": "Television"}}}},
+    "WorkshopTag.Vehicle" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "载具"}}, "ja": {"stringUnit": {"state": "translated", "value": "乗り物"}}, "en": {"stringUnit": {"state": "translated", "value": "Vehicle"}}}},
+    "WorkshopTag.Unspecified" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "未分类"}}, "ja": {"stringUnit": {"state": "translated", "value": "未分類"}}, "en": {"stringUnit": {"state": "translated", "value": "Unspecified"}}}},
+    "WorkshopTag.Dynamic resolution" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "动态分辨率"}}, "ja": {"stringUnit": {"state": "translated", "value": "動的解像度"}}, "en": {"stringUnit": {"state": "translated", "value": "Dynamic resolution"}}}},
+    "WorkshopTag.Other resolution" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "其他分辨率"}}, "ja": {"stringUnit": {"state": "translated", "value": "その他の解像度"}}, "en": {"stringUnit": {"state": "translated", "value": "Other resolution"}}}},
+    "WorkshopTag.Particle" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "粒子"}}, "ja": {"stringUnit": {"state": "translated", "value": "パーティクル"}}, "en": {"stringUnit": {"state": "translated", "value": "Particle"}}}},
+    "WorkshopTag.Image" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "图片"}}, "ja": {"stringUnit": {"state": "translated", "value": "画像"}}, "en": {"stringUnit": {"state": "translated", "value": "Image"}}}},
+    "WorkshopTag.Sound" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "声音"}}, "ja": {"stringUnit": {"state": "translated", "value": "サウンド"}}, "en": {"stringUnit": {"state": "translated", "value": "Sound"}}}},
+    "WorkshopTag.Model" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "模型"}}, "ja": {"stringUnit": {"state": "translated", "value": "モデル"}}, "en": {"stringUnit": {"state": "translated", "value": "Model"}}}},
+    "WorkshopTag.Text" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "文字"}}, "ja": {"stringUnit": {"state": "translated", "value": "テキスト"}}, "en": {"stringUnit": {"state": "translated", "value": "Text"}}}},
+    "WorkshopTag.Sprite" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "精灵图"}}, "ja": {"stringUnit": {"state": "translated", "value": "スプライト"}}, "en": {"stringUnit": {"state": "translated", "value": "Sprite"}}}},
+    "WorkshopTag.Fullscreen" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "全屏"}}, "ja": {"stringUnit": {"state": "translated", "value": "全画面"}}, "en": {"stringUnit": {"state": "translated", "value": "Fullscreen"}}}},
+    "WorkshopTag.Composite" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "合成"}}, "ja": {"stringUnit": {"state": "translated", "value": "合成"}}, "en": {"stringUnit": {"state": "translated", "value": "Composite"}}}},
+    "WorkshopTag.Script" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "脚本"}}, "ja": {"stringUnit": {"state": "translated", "value": "スクリプト"}}, "en": {"stringUnit": {"state": "translated", "value": "Script"}}}},
+    "WorkshopTag.Effect" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "特效"}}, "ja": {"stringUnit": {"state": "translated", "value": "エフェクト"}}, "en": {"stringUnit": {"state": "translated", "value": "Effect"}}}},
+    "WorkshopTag.Scripted Layer" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "脚本图层"}}, "ja": {"stringUnit": {"state": "translated", "value": "スクリプトレイヤー"}}, "en": {"stringUnit": {"state": "translated", "value": "Scripted Layer"}}}},
+    "WorkshopTag.Audio Visualizer" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "音频可视化"}}, "ja": {"stringUnit": {"state": "translated", "value": "オーディオビジュアライザー"}}, "en": {"stringUnit": {"state": "translated", "value": "Audio Visualizer"}}}},
+    "WorkshopTag.Background" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "背景"}}, "ja": {"stringUnit": {"state": "translated", "value": "背景"}}, "en": {"stringUnit": {"state": "translated", "value": "Background"}}}},
+    "WorkshopTag.Character" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "角色"}}, "ja": {"stringUnit": {"state": "translated", "value": "キャラクター"}}, "en": {"stringUnit": {"state": "translated", "value": "Character"}}}},
+    "WorkshopTag.Clock" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "时钟"}}, "ja": {"stringUnit": {"state": "translated", "value": "時計"}}, "en": {"stringUnit": {"state": "translated", "value": "Clock"}}}},
+    "WorkshopTag.Fire" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "火焰"}}, "ja": {"stringUnit": {"state": "translated", "value": "炎"}}, "en": {"stringUnit": {"state": "translated", "value": "Fire"}}}},
+    "WorkshopTag.Interactive" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "交互"}}, "ja": {"stringUnit": {"state": "translated", "value": "インタラクティブ"}}, "en": {"stringUnit": {"state": "translated", "value": "Interactive"}}}},
+    "WorkshopTag.Magic" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "魔法"}}, "ja": {"stringUnit": {"state": "translated", "value": "魔法"}}, "en": {"stringUnit": {"state": "translated", "value": "Magic"}}}},
+    "WorkshopTag.Post Processing" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "后期处理"}}, "ja": {"stringUnit": {"state": "translated", "value": "ポストプロセス"}}, "en": {"stringUnit": {"state": "translated", "value": "Post Processing"}}}},
+    "WorkshopTag.Smoke" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "烟雾"}}, "ja": {"stringUnit": {"state": "translated", "value": "煙"}}, "en": {"stringUnit": {"state": "translated", "value": "Smoke"}}}},
+    "WorkshopTag.Space" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "太空"}}, "ja": {"stringUnit": {"state": "translated", "value": "宇宙"}}, "en": {"stringUnit": {"state": "translated", "value": "Space"}}}},
+    "WorkshopTag.Boolean" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "布尔值"}}, "ja": {"stringUnit": {"state": "translated", "value": "ブール値"}}, "en": {"stringUnit": {"state": "translated", "value": "Boolean"}}}},
+    "WorkshopTag.Number" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "数字"}}, "ja": {"stringUnit": {"state": "translated", "value": "数値"}}, "en": {"stringUnit": {"state": "translated", "value": "Number"}}}},
+    "WorkshopTag.String" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "字符串"}}, "ja": {"stringUnit": {"state": "translated", "value": "文字列"}}, "en": {"stringUnit": {"state": "translated", "value": "String"}}}},
+    "WorkshopTag.No Animation" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "无动画"}}, "ja": {"stringUnit": {"state": "translated", "value": "アニメーションなし"}}, "en": {"stringUnit": {"state": "translated", "value": "No Animation"}}}},
+    "WorkshopTag.Oversized" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "超大尺寸"}}, "ja": {"stringUnit": {"state": "translated", "value": "特大"}}, "en": {"stringUnit": {"state": "translated", "value": "Oversized"}}}},
+    "WorkshopTag.Standard Definition" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "标清"}}, "ja": {"stringUnit": {"state": "translated", "value": "標準"}}, "en": {"stringUnit": {"state": "translated", "value": "Standard Definition"}}}},
+    "WorkshopTag.Ultrawide Standard Definition" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "超宽屏 标清"}}, "ja": {"stringUnit": {"state": "translated", "value": "ウルトラワイド 標準"}}, "en": {"stringUnit": {"state": "translated", "value": "Ultrawide Standard Definition"}}}},
+    "WorkshopTag.Ultrawide 2560 x 1080" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "超宽屏 2560 x 1080"}}, "ja": {"stringUnit": {"state": "translated", "value": "ウルトラワイド 2560 x 1080"}}, "en": {"stringUnit": {"state": "translated", "value": "Ultrawide 2560 x 1080"}}}},
+    "WorkshopTag.Ultrawide 3440 x 1440" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "超宽屏 3440 x 1440"}}, "ja": {"stringUnit": {"state": "translated", "value": "ウルトラワイド 3440 x 1440"}}, "en": {"stringUnit": {"state": "translated", "value": "Ultrawide 3440 x 1440"}}}},
+    "WorkshopTag.Portrait Standard Definition" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "竖屏 标清"}}, "ja": {"stringUnit": {"state": "translated", "value": "縦 標準"}}, "en": {"stringUnit": {"state": "translated", "value": "Portrait Standard Definition"}}}},
+    "WorkshopTag.Portrait 720 x 1280" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "竖屏 720 x 1280"}}, "ja": {"stringUnit": {"state": "translated", "value": "縦 720 x 1280"}}, "en": {"stringUnit": {"state": "translated", "value": "Portrait 720 x 1280"}}}},
+    "WorkshopTag.Portrait 1080 x 1920" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "竖屏 1080 x 1920"}}, "ja": {"stringUnit": {"state": "translated", "value": "縦 1080 x 1920"}}, "en": {"stringUnit": {"state": "translated", "value": "Portrait 1080 x 1920"}}}},
+    "WorkshopTag.Portrait 1440 x 2560" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "竖屏 1440 x 2560"}}, "ja": {"stringUnit": {"state": "translated", "value": "縦 1440 x 2560"}}, "en": {"stringUnit": {"state": "translated", "value": "Portrait 1440 x 2560"}}}},
+    "WorkshopTag.Portrait 2160 x 3840" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "竖屏 2160 x 3840"}}, "ja": {"stringUnit": {"state": "translated", "value": "縦 2160 x 3840"}}, "en": {"stringUnit": {"state": "translated", "value": "Portrait 2160 x 3840"}}}},
+    "WorkshopTag.Dual Standard Definition" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "双屏 标清"}}, "ja": {"stringUnit": {"state": "translated", "value": "デュアル 標準"}}, "en": {"stringUnit": {"state": "translated", "value": "Dual Standard Definition"}}}},
+    "WorkshopTag.Dual 3840 x 1080" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "双屏 3840 x 1080"}}, "ja": {"stringUnit": {"state": "translated", "value": "デュアル 3840 x 1080"}}, "en": {"stringUnit": {"state": "translated", "value": "Dual 3840 x 1080"}}}},
+    "WorkshopTag.Dual 5120 x 1440" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "双屏 5120 x 1440"}}, "ja": {"stringUnit": {"state": "translated", "value": "デュアル 5120 x 1440"}}, "en": {"stringUnit": {"state": "translated", "value": "Dual 5120 x 1440"}}}},
+    "WorkshopTag.Dual 7680 x 2160" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "双屏 7680 x 2160"}}, "ja": {"stringUnit": {"state": "translated", "value": "デュアル 7680 x 2160"}}, "en": {"stringUnit": {"state": "translated", "value": "Dual 7680 x 2160"}}}},
+    "WorkshopTag.Triple Standard Definition" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "三屏 标清"}}, "ja": {"stringUnit": {"state": "translated", "value": "トリプル 標準"}}, "en": {"stringUnit": {"state": "translated", "value": "Triple Standard Definition"}}}},
+    "WorkshopTag.Triple 4096 x 768" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "三屏 4096 x 768"}}, "ja": {"stringUnit": {"state": "translated", "value": "トリプル 4096 x 768"}}, "en": {"stringUnit": {"state": "translated", "value": "Triple 4096 x 768"}}}},
+    "WorkshopTag.Triple 5760 x 1080" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "三屏 5760 x 1080"}}, "ja": {"stringUnit": {"state": "translated", "value": "トリプル 5760 x 1080"}}, "en": {"stringUnit": {"state": "translated", "value": "Triple 5760 x 1080"}}}},
+    "WorkshopTag.Triple 7680 x 1440" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "三屏 7680 x 1440"}}, "ja": {"stringUnit": {"state": "translated", "value": "トリプル 7680 x 1440"}}, "en": {"stringUnit": {"state": "translated", "value": "Triple 7680 x 1440"}}}},
+    "WorkshopTag.Triple 11520 x 2160" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "三屏 11520 x 2160"}}, "ja": {"stringUnit": {"state": "translated", "value": "トリプル 11520 x 2160"}}, "en": {"stringUnit": {"state": "translated", "value": "Triple 11520 x 2160"}}}},
+    "Steam Workshop is unavailable. Retry or paste a Workshop link." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 创意工坊暂时无法访问。可重试或粘贴作品链接。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam ワークショップに接続できません。再試行するか作品のリンクを貼り付けてください。"}}}},
+    "Not a valid Wallpaper Engine item." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "没有找到有效的 Wallpaper Engine 作品。"}}, "ja": {"stringUnit": {"state": "translated", "value": "有効な Wallpaper Engine の作品が見つかりません。"}}}},
+    "Only scenes and videos can be applied automatically. Websites and apps will not run." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "仅支持自动应用场景和视频壁纸，网页和应用不会自动运行。"}}, "ja": {"stringUnit": {"state": "translated", "value": "自動適用はシーンと動画に対応しています。ウェブやアプリは実行しません。"}}}},
+    "This folder belongs to another item. Its contents were left intact." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "同名目录不是这件作品，已保留原文件。"}}, "ja": {"stringUnit": {"state": "translated", "value": "同名のフォルダは別の作品です。元のファイルを保持しました。"}}}},
+    "The item is incomplete or Steam is still downloading it." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "作品不完整，或 Steam 尚未完成下载。"}}, "ja": {"stringUnit": {"state": "translated", "value": "作品が不完全か、まだダウンロード中です。"}}}},
+    "The download tool failed verification and was not run." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "下载组件校验未通过，未运行该文件。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ダウンロードツールの検証に失敗したため、実行しませんでした。"}}}},
+    "Could not prepare the download tool. Check your connection to GitHub." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "无法准备下载组件，请检查 GitHub 连接后重试。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ツールを準備できません。GitHub への接続をご確認ください。"}}}},
+    "Steam could not download this item. Check that your account owns Wallpaper Engine and has access to the item." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 未完成下载。请确认账号拥有 Wallpaper Engine，且可以访问该作品。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam からダウンロードできません。購入済みのアカウントで作品にアクセスできるか確認してください。"}}}},
+    "Your Steam session has expired or the account does not match. Scan again." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 登录已过期或账号不匹配，请重新扫码。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam のセッションが無効か、アカウントが一致しません。もう一度スキャンしてください。"}}}},
+    "Steam timed out. Check your connection and retry." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 连接超时，请检查网络后重试。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam への接続がタイムアウトしました。ネットワークを確認してください。"}}}},
+    "Could not import this item. Your current wallpaper has not changed." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "无法导入这个作品，原壁纸未更改。"}}, "ja": {"stringUnit": {"state": "translated", "value": "インポートできません。現在の壁紙は変更していません。"}}}},
+    "Enter a Steam Workshop item link or ID." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请输入 Steam 创意工坊作品链接或作品 ID。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam ワークショップの作品リンクか ID を入力してください。"}}}},
+    "Preparing the download tool…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在准备下载组件…"}}, "ja": {"stringUnit": {"state": "translated", "value": "ツールを準備中…"}}}},
+    "Checking local files and connecting to Steam…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在检查本地壁纸并连接 Steam…"}}, "ja": {"stringUnit": {"state": "translated", "value": "ローカルファイルを確認し Steam に接続中…"}}}},
+    "Imported and applied: " : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已导入并应用："}}, "ja": {"stringUnit": {"state": "translated", "value": "インポートして適用しました："}}}},
+    "Scan with the Steam mobile app using an account that owns Wallpaper Engine" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "用 Steam 手机应用扫码，登录拥有 Wallpaper Engine 的账号"}}, "ja": {"stringUnit": {"state": "translated", "value": "Wallpaper Engine を購入したアカウントで Steam モバイルアプリからスキャンしてください"}}}},
+    "Downloading from Steam…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在从 Steam 下载…"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam からダウンロード中…"}}}},
+    "Cleared saved Steam sign-in data for this app." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已清除本应用保存的 Steam 登录信息。"}}, "ja": {"stringUnit": {"state": "translated", "value": "このアプリに保存された Steam ログイン情報を消去しました。"}}}},
+    "Could not clear sign-in data. Check file permissions." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "无法清除本应用保存的登录信息。请检查文件访问权限。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログイン情報を消去できません。ファイルの権限を確認してください。"}}}},
+    "Cancelling…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在取消…"}}, "ja": {"stringUnit": {"state": "translated", "value": "キャンセル中…"}}}},
+    "Search Steam Workshop or paste a link or ID" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "搜索 Steam 创意工坊，或粘贴作品链接 / ID"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam ワークショップで検索、またはリンクか ID を貼り付け"}}}},
+    "Scene" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "场景"}}, "ja": {"stringUnit": {"state": "translated", "value": "シーン"}}}},
+    "Sort" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "排序"}}, "ja": {"stringUnit": {"state": "translated", "value": "並べ替え"}}}},
+    "Popular this week" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "本周热门"}}, "ja": {"stringUnit": {"state": "translated", "value": "今週の人気"}}}},
+    "Most recent" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "最新发布"}}, "ja": {"stringUnit": {"state": "translated", "value": "新着"}}}},
+    "Most subscribed" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "最多订阅"}}, "ja": {"stringUnit": {"state": "translated", "value": "登録数順"}}}},
+    "Steam sign-in" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 登录"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam ログイン"}}}},
+    "Close" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关闭"}}, "ja": {"stringUnit": {"state": "translated", "value": "閉じる"}}}},
+    "Steam sign-in QR code" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 登录二维码"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam ログイン用 QR コード"}}}},
+    "Confirm this sign-in in the Steam mobile app. No password required." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "只在 Steam 手机应用中确认本次登录，无需输入密码。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam モバイルアプリでログインを確認してください。パスワードは不要です。"}}}},
+    "Connecting to Steam Workshop…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在连接 Steam 创意工坊…"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam ワークショップに接続中…"}}}},
+    "No matching items" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "没有找到匹配的作品"}}, "ja": {"stringUnit": {"state": "translated", "value": "該当する作品はありません"}}}},
+    "Open on Steam" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "在 Steam 中打开"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam で開く"}}}},
+    "Steam Workshop" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Steam 创意工坊"}}, "ja": {"stringUnit": {"state": "translated", "value": "Steam ワークショップ"}}}},
+    "Previous" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "上一页"}}, "ja": {"stringUnit": {"state": "translated", "value": "前へ"}}}},
+    "Next" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "下一页"}}, "ja": {"stringUnit": {"state": "translated", "value": "次へ"}}}},
+    "Download & Apply" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "下载并应用"}}, "ja": {"stringUnit": {"state": "translated", "value": "ダウンロードして適用"}}}},
+    "The first download requires DepotDownloader, an open-source tool from GitHub (about 32 MB). Use a Steam account that owns Wallpaper Engine." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "首次使用需要从 GitHub 下载开源组件 DepotDownloader（约 32 MB）。它会连接 Steam 下载壁纸，需使用拥有 Wallpaper Engine 的账号。"}}, "ja": {"stringUnit": {"state": "translated", "value": "初回は GitHub からオープンソースの DepotDownloader（約 32 MB）を取得します。Wallpaper Engine を購入した Steam アカウントをご利用ください。"}}}},
+    "View SteamRE / DepotDownloader 3.4.0" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "查看 SteamRE / DepotDownloader 3.4.0"}}, "ja": {"stringUnit": {"state": "translated", "value": "SteamRE / DepotDownloader 3.4.0 を表示"}}}},
+    "Install and continue" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "安装组件并继续"}}, "ja": {"stringUnit": {"state": "translated", "value": "インストールして続行"}}}},
+    "Optional: Steam account name to stay signed in" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "可选：填写 Steam 登录名以记住登录"}}, "ja": {"stringUnit": {"state": "translated", "value": "任意：ログイン状態を保存する Steam アカウント名"}}}},
+    "Leave blank to scan each time. Otherwise, the tool saves the Steam session and this app remembers the account name." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "留空则每次扫码。填写后由下载组件保存 Steam 会话，本应用只记录登录名。"}}, "ja": {"stringUnit": {"state": "translated", "value": "空欄の場合は毎回スキャンします。入力するとツールがセッションを、このアプリがアカウント名を保存します。"}}}},
+    "Enter your Steam account name, not a profile name or password." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请填写 Steam 登录名，而不是个人资料昵称或密码。"}}, "ja": {"stringUnit": {"state": "translated", "value": "プロフィール名やパスワードではなく Steam アカウント名を入力してください。"}}}},
+    "Scan again next time" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "下次重新扫码"}}, "ja": {"stringUnit": {"state": "translated", "value": "次回もう一度スキャン"}}}},
+    "Clear saved sign-in" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "清除本机登录信息"}}, "ja": {"stringUnit": {"state": "translated", "value": "保存したログイン情報を消去"}}}},
+    "Remove only the Steam session stored by this app, not the Steam client." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "移除本应用保存的 Steam 会话，不影响 Steam 客户端。"}}, "ja": {"stringUnit": {"state": "translated", "value": "このアプリのセッションだけを削除します。Steam クライアントには影響しません。"}}}},
+    "Apply" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "应用"}}, "ja": {"stringUnit": {"state": "translated", "value": "適用"}}}},
       "Some scenes need the assets folder from Wallpaper Engine on Windows. You can also select it later in Settings.": {
         "localizations": {
           "zh-Hans": {
@@ -377,12 +567,12 @@
         }
       }
     },
-    "About Wallpaper Engine for macOS" : {
+    "About Wallpaper Engine" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关于 Wallpaper Engine for macOS"
+            "value" : "关于 Wallpaper Engine"
           }
         }
       }
@@ -2107,22 +2297,22 @@
         }
       }
     },
-    "Wallpaper Engine for macOS" : {
+    "Wallpaper Engine" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wallpaper Engine for macOS"
+            "value" : "Wallpaper Engine"
           }
         }
       }
     },
-    "Only open this wallpaper if you trust its source. Wallpaper Engine for macOS cannot control what external files do." : {
+    "Only open this wallpaper if you trust its source. Wallpaper Engine cannot control what external files do." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请仅打开来自可信来源的壁纸。Wallpaper Engine for macOS 无法控制外部文件的行为。"
+            "value" : "请仅打开来自可信来源的壁纸。Wallpaper Engine 无法控制外部文件的行为。"
           }
         }
       }
@@ -3109,12 +3299,12 @@
         }
       }
     },
-    "Show Wallpaper Engine for macOS" : {
+    "Show Wallpaper Engine" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "显示 Wallpaper Engine for macOS"
+            "value" : "显示 Wallpaper Engine"
           }
         }
       }
@@ -3706,12 +3896,12 @@
         }
       }
     },
-    "Welcome to Wallpaper Engine for macOS" : {
+    "Welcome to Wallpaper Engine" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "欢迎使用 Wallpaper Engine for macOS"
+            "value" : "欢迎使用 Wallpaper Engine"
           }
         }
       }
@@ -4230,7 +4420,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When ON, Wallpaper Engine for macOS launches automatically every time you log into macOS. When OFF, you must launch it manually."
+            "value" : "When ON, Wallpaper Engine launches automatically every time you log into macOS. When OFF, you must launch it manually."
           }
         },
         "zh-Hans" : {

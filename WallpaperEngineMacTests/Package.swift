@@ -44,6 +44,7 @@ let package = Package(
                 "PlaylistPowerSignal.swift",
                 "PlaylistPauseResolution.swift",
                 "PlaylistTimerArithmetic.swift",
+                "WorkshopCore.swift",
                 "WEContentReader.swift",
                 "WEPackageError.swift",
                 "WEPackageReader.swift",

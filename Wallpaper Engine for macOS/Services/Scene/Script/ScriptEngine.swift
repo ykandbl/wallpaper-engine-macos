@@ -2771,6 +2771,49 @@ public final class ScriptEngine {
         return result?.toString() ?? ""
     }
 
+    // One VM-owned array per scene. Each joint gets xyz radians and a dirty
+    // lane. Never retain its temporary bytes across a JavaScriptCore call.
+    private var boneTargets: [(id: Int, animator: WEPuppetAnimator)] = []
+    private var boneBuffer: JSValue?
+    private var boneLanes = 0
+
+    func configureScriptBones(_ targets: [(id: Int, animator: WEPuppetAnimator)]) {
+        boneTargets = []
+        boneBuffer = nil
+        boneLanes = 0
+        guard !targets.isEmpty, let ctx = context, !contextDisabled else { return }
+        let lanes = targets.reduce(0) { $0 + 4 * $1.animator.boneCount }
+        guard lanes > 0, lanes <= 4 * 1_048_576 else { return }
+        let seeds: [[String: Any]] = targets.map { ["id": $0.id, "names": $0.animator.boneNames] }
+        guard let install = ctx.evaluateScript(ScriptTransformer.installBoneBindings),
+              let buffer = install.call(withArguments: [seeds, lanes]),
+              buffer.isObject else { return }
+        boneBuffer = buffer
+        boneTargets = targets
+        boneLanes = lanes
+    }
+
+    func applyScriptBones() {
+        guard let buffer = boneBuffer, let ctx = context else { return }
+        let ref = ctx.jsGlobalContextRef
+        var exception: JSValueRef?
+        guard let obj = JSValueToObject(ref, buffer.jsValueRef, &exception), exception == nil,
+              JSObjectGetTypedArrayByteLength(ref, obj, &exception) == boneLanes * MemoryLayout<Float>.stride,
+              exception == nil,
+              let bytes = JSObjectGetTypedArrayBytesPtr(ref, obj, &exception), exception == nil else { return }
+        let lanes = bytes.assumingMemoryBound(to: Float.self)
+        var offset = 0
+        for (_, animator) in boneTargets {
+            for i in 0..<animator.boneCount {
+                if lanes[offset + 3] != 0 {
+                    animator.setLocalBoneAngles(i, SIMD3(lanes[offset], lanes[offset + 1], lanes[offset + 2]))
+                    lanes[offset + 3] = 0
+                }
+                offset += 4
+            }
+        }
+    }
+
     func configureSceneLayers(
         _ layerSeeds: [[String: Any]],
         canvasSize: SIMD2<Float>

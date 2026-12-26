@@ -131,6 +131,7 @@ struct ScenePropertyScriptKey: Hashable {
 }
 
 struct ScenePropertyScriptState {
+    var readsRigControls = false
     let handle: ScriptLayerHandle
     let objectId: Int
     let objectName: String?
@@ -278,6 +279,12 @@ extension WELoadedScene {
             propertySources.map(Self.layerSeed(for:)),
             canvasSize: canvasSize
         )
+        if hasScriptedBones {
+            engine.configureScriptBones(objects.compactMap { object in
+                guard let rig = object.puppetAnimator, rig.acceptsScriptAngles else { return nil }
+                return (id: object.id, animator: rig)
+            })
+        }
         let logger = Logger(
             subsystem: "org.openwallpaperengine.mac",
             category: "SceneLoader"
@@ -362,6 +369,10 @@ extension WELoadedScene {
                 )
                 propertyKeys.append(key)
                 propertyStates[key] = ScenePropertyScriptState(
+                    readsRigControls: hasScriptedBones && descriptor.scriptProperties.isEmpty
+                        && descriptor.source.contains("applyUserProperties")
+                        && (descriptor.source.contains("getBoneIndex")
+                            || descriptor.source.contains("setLocalBoneAngles")),
                     handle: handle,
                     objectId: object.id,
                     objectName: object.name,
@@ -475,10 +486,15 @@ extension WELoadedScene {
         }
         for key in scriptedPropertyKeys {
             guard let state = scriptedPropertyStates[key] else { continue }
+            // A rig controller may consume wallpaper controls directly, without
+            // local script-property bindings. Keep explicit bindings isolated.
+            let values = state.readsRigControls
+                ? overrides.filter { !["__proto__", "prototype", "constructor"].contains($0.key) }
+                : state.scriptProperties
             scriptEngine.setPropertyScriptProperties(
                 handle: state.handle,
                 values: Self.resolvedScriptProperties(
-                    state.scriptProperties,
+                    values,
                     overrides: overrides
                 )
             )
@@ -544,6 +560,7 @@ extension WELoadedScene {
             }
         }
         applyScriptLayerMutations(scriptEngine.drainLayerMutations())
+        scriptEngine.applyScriptBones()
         recordSceneScriptStabilityIfEnabled()
         return scriptEngine.drainHostActions()
     }

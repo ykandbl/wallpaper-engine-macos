@@ -139,6 +139,10 @@ public final class SceneLoader {
         )
 
         // 5. Load image objects
+        // A controller can address other layers by name, including initially
+        // invisible layers. Keep ordinary scenes on the static fast path.
+        let scriptedBones = sceneData.range(of: Data("getBoneIndex".utf8)) != nil
+            || sceneData.range(of: Data("setLocalBoneAngles".utf8)) != nil
         let imageObjects = resolvedObjects.filter { $0.image != nil }
         let total = imageObjects.count
         var loadedObjects: [WELoadedObject] = []
@@ -158,7 +162,7 @@ public final class SceneLoader {
             // for full diagnostic data.
             let effectiveVisibility = effectiveVisibilityByID[obj.id]
                 ?? WEEffectiveVisibility(rules: [obj.visibilityRule])
-            if Self.shouldSkipImageObjectLoad(
+            if !scriptedBones && Self.shouldSkipImageObjectLoad(
                 obj,
                 effectiveVisibility: effectiveVisibility
             ) {
@@ -171,6 +175,7 @@ public final class SceneLoader {
                     projection: projection, transpiler: transpiler,
                     fallbackPipeline: fallbackPipeline, logger: logger,
                     effectiveVisibility: effectiveVisibility,
+                    scriptedBones: scriptedBones,
                     resolvedModelMatrix: resolvedModelMatricesByID[obj.id]
                 )
                 loadedObjects.append(loaded)
@@ -322,6 +327,7 @@ public final class SceneLoader {
         fallbackPipeline: MTLRenderPipelineState,
         logger: Logger,
         effectiveVisibility: WEEffectiveVisibility,
+        scriptedBones: Bool,
         resolvedModelMatrix: simd_float4x4? = nil
     ) throws -> WELoadedObject {
         logger.info("[ObjVisibleDiag] (loader) id=\(obj.id, privacy: .public) name=\"\(obj.name ?? "", privacy: .private)\" visible=\(obj.visible, privacy: .public)")
@@ -404,11 +410,11 @@ public final class SceneLoader {
                 }
                 let animationLayers = obj.animationLayers ?? []
                 var animationFailure: Error?
-                if !animationLayers.isEmpty {
+                if !animationLayers.isEmpty || (scriptedBones && mesh.rig != nil) {
                     do {
                         puppetAnimator = try WEPuppetAnimator(
                             mesh: mesh,
-                            layers: animationLayers
+                            layers: animationLayers, scriptDriven: scriptedBones
                         )
                     } catch {
                         animationFailure = error
@@ -479,7 +485,37 @@ public final class SceneLoader {
         var puppetClippedMaterialPasses: [WELoadedMaterialPass] = []
         var puppetClippingMasks: [WELoadedPuppetClippingMask] = []
 
-        if transpiler.toolsAvailable {
+        // Some vertex shaders read bones as control channels in addition to
+        // ordinary weighted skinning. Keep those reads in the vertex shader;
+        // the existing CPU skinning path cannot reproduce arbitrary shader math.
+        var skinInput: MTLBuffer?
+        if scriptedBones, transpiler.toolsAvailable, let mesh = puppetMesh,
+           let animator = puppetAnimator, mesh.clippingMasks.isEmpty,
+           material.passes.count == 1, let pass = material.passes.first,
+           let source = try? resolver.read("shaders/\(pass.shader).vert"),
+           Self.readsBoneChannels(String(decoding: source, as: UTF8.self)) {
+            var combos = materialComboOverrides
+            combos["SKINNING"] = 1
+            combos["BONECOUNT"] = animator.boneCount
+            do {
+                let variant = try loadSingleMaterialPass(
+                    pass: pass, resolver: resolver, device: device, transpiler: transpiler,
+                    logger: logger, comboOverrides: combos,
+                    blendModeOverride: materialBlendModeOverride, bindSkinAttributes: true
+                )
+                if let palette = variant.bindings.vertexUBO?.members.first(where: { $0.name == "g_Bones" }),
+                   palette.arrayLength == animator.boneCount, palette.arrayStride == 64,
+                   palette.dataType == .float4x3,
+                   let buffer = Self.makeSkinInput(mesh: mesh, device: device) {
+                    materialPasses = [variant]
+                    skinInput = buffer
+                    puppetVertexBuffers = []
+                }
+            } catch {
+                logger.warning("Puppet shader palette unavailable; using CPU skinning: \(error.localizedDescription, privacy: .private)")
+            }
+        }
+        if materialPasses.isEmpty && transpiler.toolsAvailable {
             do {
                 materialPasses = try loadMaterialPasses(
                     material: material, resolver: resolver, device: device,
@@ -491,7 +527,7 @@ public final class SceneLoader {
                 logger.error("WE shader failed for object \(obj.id): \(error.localizedDescription, privacy: .private). Using Tier 3 fallback.")
                 useFallback = true
             }
-        } else {
+        } else if materialPasses.isEmpty {
             logger.info("Shader tools not available. Using Tier 3 fallback for object \(obj.id).")
             useFallback = true
         }
@@ -978,6 +1014,7 @@ public final class SceneLoader {
             puppetAnimator: puppetAnimator,
             puppetBindAttachmentTranslations: puppetBindAttachmentTranslations,
             puppetVertexBuffers: puppetVertexBuffers,
+            skinInput: skinInput,
             puppetIndexRanges: puppetIndexRanges,
             puppetClippedMaterialPasses: puppetClippedMaterialPasses,
             puppetClippingMasks: puppetClippingMasks
@@ -1118,7 +1155,8 @@ public final class SceneLoader {
         transpiler: ShaderTranspiler,
         logger: Logger,
         comboOverrides: [String: Int] = [:],
-        blendModeOverride: WEBlendMode? = nil
+        blendModeOverride: WEBlendMode? = nil,
+        bindSkinAttributes: Bool = false
     ) throws -> WELoadedMaterialPass {
         // 1. Load shader source
         let vertPath = "shaders/\(pass.shader).vert"
@@ -1165,8 +1203,15 @@ public final class SceneLoader {
             return String(data: data, encoding: .utf8) ?? ""
         }
 
+        // A loose uniform array consumes one Metal argument slot per bone
+        // with glslang -G. Make it a single reflected std140 palette instead.
+        let vertexProgram = bindSkinAttributes ? vertSource.replacingOccurrences(
+            of: #"\buniform\s+mat4x3\s+g_Bones\s*\[\s*BONECOUNT\s*\]\s*;"#,
+            with: "layout(std140) uniform WESkinPalette { mat4x3 g_Bones[BONECOUNT]; };",
+            options: .regularExpression
+        ) : vertSource
         let vertInput = WPEShaderPreprocessor.Input(
-            source: vertSource, stage: .vertex,
+            source: vertexProgram, stage: .vertex,
             defines: resolvedCombos, resolveInclude: includeResolver
         )
         let fragInput = WPEShaderPreprocessor.Input(
@@ -1232,6 +1277,24 @@ public final class SceneLoader {
         vertexDesc.attributes[2].bufferIndex = 30
         vertexDesc.layouts[30].stride = 36
         vertexDesc.layouts[30].stepFunction = .perVertex
+        if bindSkinAttributes {
+            // Declaration order varies across authors. Use the linked Metal
+            // attribute locations instead of assuming a_Position is first.
+            let attributes = vertFunc.vertexAttributes ?? []
+            guard !attributes.isEmpty else { throw SceneRendererError.metalError("Missing skin inputs") }
+            for input in attributes where input.isActive {
+                let attribute = vertexDesc.attributes[input.attributeIndex]!
+                attribute.bufferIndex = 30
+                switch input.name {
+                case "a_Position": attribute.format = .float3; attribute.offset = 0
+                case "a_TexCoord": attribute.format = .float2; attribute.offset = 12
+                case "a_BlendIndices": attribute.format = .uint4; attribute.offset = 20
+                case "a_BlendWeights": attribute.format = .float4; attribute.offset = 36
+                default: throw SceneRendererError.metalError("Unsupported skin vertex input: " + input.name)
+                }
+            }
+            vertexDesc.layouts[30].stride = 52
+        }
         pipelineDesc.vertexDescriptor = vertexDesc
 
         // Create with reflection
@@ -2424,6 +2487,31 @@ public final class SceneLoader {
             options: .storageModeShared
         )!
         return (vb, ib)
+    }
+
+    private static func readsBoneChannels(_ source: String) -> Bool {
+        // Ordinary a_BlendIndices reads are already handled by CPU skinning.
+        source.contains("SKINNING") && source.contains("mat4x3") &&
+            source.range(of: #"g_Bones\s*\[(?!\s*(?:a_BlendIndices\b|BONECOUNT\b))"#,
+                         options: .regularExpression) != nil
+    }
+
+    private static func makeSkinInput(mesh: WEPuppetStaticMesh, device: MTLDevice) -> MTLBuffer? {
+        guard let rig = mesh.rig, !mesh.vertices.isEmpty,
+              let buffer = device.makeBuffer(length: mesh.vertices.count * 52, options: .storageModeShared)
+        else { return nil }
+        let out = buffer.contents().assumingMemoryBound(to: UInt32.self)
+        for (i, v) in mesh.vertices.enumerated() {
+            let base = 13 * i
+            for j in 0..<3 { out[base + j] = v.position[j].bitPattern }
+            for j in 0..<2 { out[base + 3 + j] = v.texCoord[j].bitPattern }
+            for j in 0..<4 {
+                // Even zero-weight lanes can be indexed by the vertex shader.
+                out[base + 5 + j] = v.blendIndices[j] < UInt32(rig.bones.count) ? v.blendIndices[j] : 0
+                out[base + 9 + j] = v.blendWeights[j].bitPattern
+            }
+        }
+        return buffer
     }
 
     /// Packs a parsed MDLV bind-pose mesh into the existing genericimage4

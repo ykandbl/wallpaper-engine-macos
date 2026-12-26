@@ -8,6 +8,10 @@ The application incorporates modified code from `MrWindDog/wallpaper-engine-mac`
 
 This source release revises local signing and storage, shared resource selection, JavaScript helpers, shader compatibility, camera math, particle sampling, regression fixtures and documentation. A new Horizon icon and native empty state replace the earlier artwork and fallback media.
 
+## Optional Steam Workshop download tool
+
+The app can download and launch [SteamRE/DepotDownloader 3.4.0](https://github.com/SteamRE/DepotDownloader/releases/tag/DepotDownloader_3.4.0) after confirmation. This separate command-line tool is not included in the app or the repository. Its [source and license](https://github.com/SteamRE/DepotDownloader/tree/DepotDownloader_3.4.0) are available from SteamRE. Workshop content belongs to its respective creators.
+
 ## Compatibility references
 
 The following projects informed format interpretation and renderer behavior. Revisions identify the references consulted, not build dependencies. Their repositories and binaries are not vendored here.

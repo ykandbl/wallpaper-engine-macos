@@ -267,6 +267,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         previousMouseNormalized = SIMD2<Float>(0.5, 0.5)
         activeCursorObjectIDs.removeAll(keepingCapacity: false)
         hoveredCursorObjectIDs.removeAll(keepingCapacity: false)
+        pendingRigPointer = nil
         didLogScriptTickDiag = false
         // Rebase the monotonic frame clock. The first frame of a new scene
         // establishes a timestamp instead of inheriting time from the previous
@@ -847,6 +848,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     /// Previous frame's normalized mouse position for movement detection.
     /// Used to suppress emission on mouse-linked particle systems when stationary.
     private var previousMouseNormalized: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+    // Rig controllers can poll input in update() without registering a hit
+    // handler. Coalesce movement so a fast mouse cannot flood the script VM.
+    private var pendingRigPointer: (position: SIMD3<Float>, down: Bool?)?
     private var activeCursorObjectIDs: [Int] = []
     private var hoveredCursorObjectIDs: Set<Int> = []
 
@@ -1116,6 +1120,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
               ) else {
             return
         }
+        if scene.hasScriptedBones {
+            pendingRigPointer = (worldPosition, true)
+        }
         let hits = cursorHitObjects(
             worldPosition: worldPosition,
             scene: scene,
@@ -1137,6 +1144,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 scene: scene
               ) else {
             return
+        }
+        if scene.hasScriptedBones {
+            pendingRigPointer = (worldPosition, pendingRigPointer?.down)
         }
         if !activeCursorObjectIDs.isEmpty {
             dispatchCursorEvent(
@@ -1173,8 +1183,15 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 screenPoint: screenPoint,
                 scene: scene
               ) else {
+            if scene?.hasScriptedBones == true {
+                // End drags even when the mouse is released on another display.
+                pendingRigPointer = (SIMD3(-1, -1, 0), false)
+            }
             activeCursorObjectIDs.removeAll(keepingCapacity: false)
             return
+        }
+        if scene.hasScriptedBones {
+            pendingRigPointer = (worldPosition, false)
         }
         let releasedOver = Set(cursorHitObjects(
             worldPosition: worldPosition,
@@ -1447,6 +1464,10 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         let frameAudioSpectrum = audioSpectrumProvider?.currentSpectrum()
         if let frameAudioSpectrum {
             scene.scriptEngine?.setAudioSpectrum(frameAudioSpectrum)
+        }
+        if let pointer = pendingRigPointer {
+            pendingRigPointer = nil
+            scene.scriptEngine?.setCursorState(worldPosition: pointer.position, leftDown: pointer.down)
         }
         scene.tickPropertyAnimations(deltaTime: Double(dt))
         let scriptActions = scene.tickPropertyScripts(
@@ -2399,7 +2420,12 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             encoder.setCullMode(matPass.cullMode)
 
             // Bind vertex buffer at index 30 (avoids conflict with uniform buffers)
-            encoder.setVertexBuffer(obj.vertexBuffer, offset: 0, index: 30)
+            encoder.setVertexBuffer(obj.skinInput ?? obj.vertexBuffer, offset: 0, index: 30)
+            var palette: [String: [UInt8]] = [:]
+            if obj.skinInput != nil, let animator = obj.puppetAnimator {
+                // Reflected mat4x3 arrays use four padded 16-byte columns.
+                palette["g_Bones"] = animator.skinMatrices.withUnsafeBytes { Array($0) }
+            }
 
             // Bind uniforms via WEUniformBinder
             // Compute texture resolutions
@@ -2460,7 +2486,8 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 context: materialContext,
                 constantValues: mergedMaterialConstants,
                 metadata: matPass.metadata,
-                textureSlotResolutions: matTexRes
+                textureSlotResolutions: matTexRes,
+                standardOverrides: palette
             )
 
             // Bind textures
@@ -2487,6 +2514,13 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             // Bind sampler
             let sampler = samplerPool.sampler(address: .repeat, filter: .linear)
             encoder.setFragmentSamplerState(sampler, index: 0)
+            // Multi-texture rig materials need a sampler for every active slot.
+            // Leave the legacy material path unchanged for unrelated scenes.
+            if loadedScene?.hasScriptedBones == true {
+                for binding in matPass.bindings.fragmentTextures where (1..<16).contains(binding.index) {
+                    encoder.setFragmentSamplerState(sampler, index: binding.index)
+                }
+            }
             for slot in matPass.runtimeRenderTargetSlots.keys where slot != 0 {
                 encoder.setFragmentSamplerState(sampler, index: Int(slot))
             }

@@ -20,6 +20,7 @@ struct ContentView: View {
     
     @ObservedObject var wallpaperViewModel: WallpaperViewModel
     
+    @StateObject private var workshop = WorkshopModel()
     @State var isDropTargeted = false
     @State var isParseFinished = false
     @State var isFilterReveal = true
@@ -60,7 +61,7 @@ struct ContentView: View {
                         case 1:
                             WallpaperDiscover()
                         case 2:
-                            WorkingInProgress()
+                            WorkshopView(model: workshop, library: viewModel, player: wallpaperViewModel)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         default:
                             fatalError()
@@ -71,13 +72,15 @@ struct ContentView: View {
                         )
                     }
                     .padding()
-                    WallpaperPreview(contentViewModel: viewModel, wallpaperViewModel: wallpaperViewModel)
-                        // The preview contains a fixed 280pt thumbnail and
-                        // several controls that cannot meaningfully collapse
-                        // below that width. Giving the HSplitView a lower
-                        // bound prevents transient negative child frames
-                        // during divider/window animations.
-                        .frame(minWidth: 280, maxWidth: 320)
+                    if viewModel.topTabBarSelection != 2 {
+                        WallpaperPreview(contentViewModel: viewModel, wallpaperViewModel: wallpaperViewModel)
+                            // The preview contains a fixed 280pt thumbnail and
+                            // several controls that cannot meaningfully collapse
+                            // below that width. Giving the HSplitView a lower
+                            // bound prevents transient negative child frames
+                            // during divider/window animations.
+                            .frame(minWidth: 280, maxWidth: 320)
+                    }
                 }
             }
             .opacity(viewModel.isStaging ? 1 : 0)

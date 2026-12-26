@@ -57,6 +57,7 @@ public final class WELoadedScene {
     public let farz: Float
     /// Loaded objects sorted by scene ID.
     public let objects: [WELoadedObject]
+    let hasScriptedBones: Bool
     private let loadedObjectsByID: [Int: WELoadedObject]
     /// Original decoded scene nodes with authoring-local transforms. This also
     /// includes payload-free groups that never produce a GPU object but can
@@ -171,6 +172,7 @@ public final class WELoadedScene {
         self.nearz = nearz
         self.farz = farz
         self.objects = objects
+        self.hasScriptedBones = objects.contains { $0.puppetAnimator?.acceptsScriptAngles == true }
         self.loadedObjectsByID = Dictionary(
             objects.map { ($0.id, $0) },
             uniquingKeysWith: { _, newest in newest }

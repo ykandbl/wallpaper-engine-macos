@@ -26,7 +26,7 @@ struct AboutUsView: View {
                 Image(nsImage: NSImage(named: "AppIcon")!)
                 Divider().frame(maxHeight: 100)
                 VStack(alignment: .leading) {
-                    Text("Wallpaper Engine for macOS").bold().font(.title)
+                    Text("Wallpaper Engine").bold().font(.title)
                     Text("Native scene renderer · Community project").font(.footnote)
                 }
             }

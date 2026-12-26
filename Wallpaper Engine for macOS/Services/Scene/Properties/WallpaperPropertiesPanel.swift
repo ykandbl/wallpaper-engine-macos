@@ -58,20 +58,8 @@ struct WallpaperPropertiesPanel: View {
     @ViewBuilder
     private func propertyControl(for prop: WEPropertyDescriptor) -> some View {
         switch prop.type {
-        // v1 cases — preservation 3.1 / 3.11, unchanged.
-        case .slider:
-            sliderControl(for: prop)
-        case .color:
-            colorControl(for: prop)
-        case .combo:
-            comboControl(for: prop)
-        case .bool:
-            boolControl(for: prop)
-        // NEW (Step 7) — Validates 2.6 / 2.7 / 2.8 / 2.9.
-        case .group:
-            groupHeader(for: prop)
-        case .text:
-            textBlock(for: prop)
+        case .slider, .bool, .combo, .color, .text, .group:
+            EmptyView() // Native controls in PropertyControlCell.
         case .textinput:
             textInput(for: prop)
         case .scenetexture:
@@ -81,22 +69,6 @@ struct WallpaperPropertiesPanel: View {
         }
     }
 
-
-    private func groupHeader(for prop: WEPropertyDescriptor) -> some View {
-        Text(prop.text)
-            .font(.headline)
-            .foregroundColor(.primary)
-            .padding(.top, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func textBlock(for prop: WEPropertyDescriptor) -> some View {
-        Text(prop.text)
-            .font(.caption)
-            .foregroundColor(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
 
     private func textInput(for prop: WEPropertyDescriptor) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -240,105 +212,10 @@ struct WallpaperPropertiesPanel: View {
         )
     }
 
-    private func sliderControl(for prop: WEPropertyDescriptor) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(prop.text)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            HStack {
-                let value = Binding(
-                    get: { sliderValue(for: prop.id) },
-                    set: { viewModel.setValue(.float($0), forKey: prop.id) }
-                )
-                let range = (prop.sliderMin ?? 0)...(prop.sliderMax ?? 1)
-                if let step = prop.sliderStep, step > 0 {
-                    Slider(value: value, in: range, step: step)
-                } else {
-                    Slider(value: value, in: range)
-                }
-                Text(String(
-                    format: "%.*f",
-                    prop.sliderPrecision ?? 2,
-                    sliderValue(for: prop.id)
-                ))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .frame(minWidth: 56, alignment: .trailing)
-            }
-        }
-    }
-
-    private func colorControl(for prop: WEPropertyDescriptor) -> some View {
-        HStack {
-            Text(prop.text)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            Spacer()
-            ColorPicker("", selection: Binding(
-                get: { colorValue(for: prop.id) },
-                set: { newColor in
-                    // Convert SwiftUI Color → NSColor → RGB components
-                    let nsColor = NSColor(newColor).usingColorSpace(.sRGB) ?? NSColor(newColor)
-                    let r = Double(nsColor.redComponent)
-                    let g = Double(nsColor.greenComponent)
-                    let b = Double(nsColor.blueComponent)
-                    viewModel.setValue(.color(r: r, g: g, b: b), forKey: prop.id)
-                }
-            ))
-            .labelsHidden()
-        }
-    }
-
-    private func comboControl(for prop: WEPropertyDescriptor) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(prop.text)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            Picker("", selection: Binding(
-                get: { stringValue(for: prop.id) },
-                set: { viewModel.setValue(.string($0), forKey: prop.id) }
-            )) {
-                if let options = prop.comboOptions {
-                    ForEach(options) { opt in
-                        Text(opt.label).tag(opt.value)
-                    }
-                }
-            }
-            .labelsHidden()
-        }
-    }
-
-    private func boolControl(for prop: WEPropertyDescriptor) -> some View {
-        Toggle(prop.text, isOn: Binding(
-            get: { boolValue(for: prop.id) },
-            set: { viewModel.setValue(.bool($0), forKey: prop.id) }
-        ))
-        .font(.caption)
-    }
-
-    // MARK: - Value Accessors
-
-    private func sliderValue(for key: String) -> Double {
-        if case .float(let v) = viewModel.currentValues[key] { return v }
-        return 0
-    }
-
-    private func colorValue(for key: String) -> Color {
-        if case .color(let r, let g, let b) = viewModel.currentValues[key] {
-            return Color(red: r, green: g, blue: b)
-        }
-        return .white
-    }
-
     private func stringValue(for key: String) -> String {
         if case .string(let v) = viewModel.currentValues[key] { return v }
         if case .int(let v) = viewModel.currentValues[key] { return String(v) }
         return ""
-    }
-
-    private func boolValue(for key: String) -> Bool {
-        if case .bool(let v) = viewModel.currentValues[key] { return v }
-        return false
     }
 
     private func userShortcutValue(
@@ -351,15 +228,8 @@ struct WallpaperPropertiesPanel: View {
     }
 }
 
-/// AppKit-backed, row-reusing property list.
-///
-/// SwiftUI's ScrollView/List still asks the entire dynamic view graph to
-/// participate in layout while a large scene property panel is moving. That
-/// work runs on the same main actor as MTKViewDelegate.draw(in:), so a long
-/// layout directly becomes a visible wallpaper frame gap. NSTableView keeps
-/// only the rows near the viewport hosted and reuses their views as the user
-/// scrolls. The controls themselves remain SwiftUI views, preserving all
-/// existing bindings and accessibility behavior.
+/// Text editing and file/shortcut pickers keep their SwiftUI bindings.
+/// Repeated lightweight rows are native, not rebuilt as hosting trees.
 private struct PropertyTableView: NSViewRepresentable {
     @ObservedObject var viewModel: WallpaperPropertiesViewModel
     let rowBuilder: (WEPropertyDescriptor) -> AnyView
@@ -377,6 +247,7 @@ private struct PropertyTableView: NSViewRepresentable {
         scrollView.drawsBackground = false
 
         let tableView = NSTableView()
+        tableView.usesAutomaticRowHeights = false
         tableView.headerView = nil
         tableView.backgroundColor = .clear
         tableView.intercellSpacing = NSSize(width: 0, height: 6)
@@ -413,6 +284,12 @@ private struct PropertyTableView: NSViewRepresentable {
         if modelChanged || visiblePropertiesChanged {
             coordinator.visibleProperties = viewModel.visibleProperties
             tableView.reloadData()
+        } else {
+            let rows = tableView.rows(in: tableView.visibleRect)
+            guard rows.location != NSNotFound else { return }
+            for i in rows.location..<NSMaxRange(rows) {
+                (tableView.view(atColumn: 0, row: i, makeIfNecessary: false) as? PropertyControlCell)?.refresh()
+            }
         }
     }
 
@@ -445,7 +322,17 @@ private struct PropertyTableView: NSViewRepresentable {
                 return nil
             }
 
-            let identifier = NSUserInterfaceItemIdentifier("property-cell")
+            let property = visibleProperties[row]
+            let identifier = NSUserInterfaceItemIdentifier("property-" + property.type.rawValue)
+            switch property.type {
+            case .slider, .bool, .combo, .color, .group, .text:
+                let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? PropertyControlCell
+                    ?? PropertyControlCell(type: property.type)
+                cell.identifier = identifier
+                cell.bind(property, to: viewModel)
+                return cell
+            case .textinput, .scenetexture, .usershortcut: break
+            }
             let cell: PropertyHostingCell
             if let reused = tableView.makeView(withIdentifier: identifier, owner: self)
                 as? PropertyHostingCell {
@@ -464,6 +351,7 @@ private struct PropertyTableView: NSViewRepresentable {
                 hostingView.rootView = rootView
             } else {
                 let hostingView = NSHostingView(rootView: rootView)
+                hostingView.sizingOptions = []
                 hostingView.translatesAutoresizingMaskIntoConstraints = false
                 cell.hostingView = hostingView
                 cell.addSubview(hostingView)
@@ -475,6 +363,10 @@ private struct PropertyTableView: NSViewRepresentable {
                 ])
             }
             return cell
+        }
+
+        func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+            (rowView.view(atColumn: 0) as? PropertyControlCell)?.refresh()
         }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
@@ -510,4 +402,163 @@ private struct PropertyObservedRow: View {
 
 private final class PropertyHostingCell: NSTableCellView {
     var hostingView: NSHostingView<AnyView>?
+}
+
+/// Each type has its own reuse queue. Scrolling rebinds existing controls; only
+/// explicit target/action events can mutate the model or push to the renderer.
+private final class PropertyControlCell: NSTableCellView {
+    private weak var model: WallpaperPropertiesViewModel?
+    private var item: WEPropertyDescriptor?
+    private let caption = NSTextField(labelWithString: "")
+    private var slider: PropertySlider?
+    private var readout: NSTextField?
+    private var toggle: NSButton?
+    private var choices: NSPopUpButton?
+    private var well: NSColorWell?
+    private var lastValue: WEPropertyValue?
+
+    init(type: WEPropertyType) {
+        super.init(frame: .zero)
+        caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        caption.textColor = .secondaryLabelColor
+        caption.lineBreakMode = .byTruncatingTail
+        addSubview(caption)
+        switch type {
+        case .bool:
+            let b = NSButton(checkboxWithTitle: "", target: self, action: #selector(change))
+            b.font = caption.font
+            b.lineBreakMode = .byTruncatingTail
+            toggle = b
+            caption.isHidden = true
+            addSubview(b)
+        case .slider:
+            let s = PropertySlider()
+            s.target = self
+            s.action = #selector(change)
+            s.isContinuous = true
+            slider = s
+            addSubview(s)
+            let number = NSTextField(labelWithString: "")
+            number.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+            number.alignment = .right
+            readout = number
+            addSubview(number)
+        case .combo:
+            let b = NSPopUpButton(frame: .zero, pullsDown: false)
+            b.target = self
+            b.action = #selector(change)
+            choices = b
+            addSubview(b)
+        case .color:
+            let w = NSColorWell()
+            w.target = self
+            w.action = #selector(change)
+            well = w
+            addSubview(w)
+        case .text:
+            caption.maximumNumberOfLines = 4
+            caption.lineBreakMode = .byWordWrapping
+            caption.cell?.wraps = true
+        case .group:
+            caption.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+            caption.textColor = .labelColor
+        default: break
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        let w = max(0, bounds.width - 8)
+        let h = bounds.height
+        let twoLines = slider != nil || choices != nil
+        let tall = item?.type == .text
+        let labelY = twoLines ? (isFlipped ? 1 : h - 19) : (tall ? 2 : (h - 18) / 2)
+        caption.frame = NSRect(x: 2, y: labelY, width: max(0, w - (well == nil ? 0 : 48)),
+                               height: tall ? max(0, h - 4) : 18)
+        toggle?.frame = NSRect(x: 2, y: (h - 22) / 2, width: w, height: 22)
+        well?.frame = NSRect(x: max(0, w - 40), y: (h - 24) / 2, width: 40, height: 24)
+        let y = isFlipped ? h - 28 : 2
+        slider?.frame = NSRect(x: 2, y: y, width: max(0, w - 65), height: 24)
+        readout?.frame = NSRect(x: max(0, w - 60), y: y + 3, width: 60, height: 18)
+        choices?.frame = NSRect(x: 0, y: y, width: w, height: 26)
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        well?.deactivate()
+        model = nil
+        item = nil
+        lastValue = nil
+    }
+
+    func bind(_ property: WEPropertyDescriptor, to model: WallpaperPropertiesViewModel) {
+        if item?.id != property.id { well?.deactivate() }
+        self.model = model
+        item = property
+        lastValue = nil
+        caption.stringValue = property.text
+        toolTip = property.text
+        toggle?.title = property.text
+        slider?.minValue = property.sliderMin ?? 0
+        slider?.maxValue = max(property.sliderMin ?? 0, property.sliderMax ?? 1)
+        slider?.setAccessibilityLabel(property.text)
+        well?.setAccessibilityLabel(property.text)
+        if let choices {
+            choices.setAccessibilityLabel(property.text)
+            choices.removeAllItems()
+            for option in property.comboOptions ?? [] {
+                choices.menu?.addItem(NSMenuItem(title: option.label, action: nil, keyEquivalent: ""))
+            }
+        }
+        refresh()
+        needsLayout = true
+    }
+
+    func refresh() {
+        guard let item, let model else { return }
+        let value = model.currentValues[item.id] ?? item.defaultValue
+        guard value != lastValue else { return }
+        lastValue = value
+        switch value {
+        case .bool(let v): toggle?.state = v ? .on : .off
+        case .float(let v):
+            slider?.doubleValue = v
+            readout?.stringValue = String(format: "%.*f", min(8, max(0, item.sliderPrecision ?? 2)), v)
+        case .color(let r, let g, let b):
+            let c = NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
+            if well?.color != c { well?.color = c }
+        case .string(let v): select(v)
+        case .int(let v): select(String(v))
+        default: break
+        }
+    }
+
+    private func select(_ value: String) {
+        choices?.selectItem(at: item?.comboOptions?.firstIndex { $0.value == value } ?? -1)
+    }
+
+    @objc private func change() {
+        guard let item, let model else { return }
+        let next: WEPropertyValue
+        if let slider { next = .float(slider.doubleValue) }
+        else if let toggle { next = .bool(toggle.state == .on) }
+        else if let choices, let options = item.comboOptions, options.indices.contains(choices.indexOfSelectedItem) {
+            next = .string(options[choices.indexOfSelectedItem].value)
+        } else if let c = well?.color.usingColorSpace(.sRGB) {
+            next = .color(r: c.redComponent, g: c.greenComponent, b: c.blueComponent)
+        } else { return }
+        model.setValue(next, forKey: item.id)
+        // Read the clamped, stepped value even for a drag within one step.
+        if slider != nil { lastValue = nil }
+        refresh()
+    }
+}
+
+private final class PropertySlider: NSSlider {
+    override func scrollWheel(with event: NSEvent) {
+        // A wheel gesture over a value is a scroll, not an edit.
+        nextResponder?.scrollWheel(with: event)
+    }
 }

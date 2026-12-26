@@ -42,11 +42,11 @@ struct ExplorerItemMenu: SubviewOfContentView {
             }
             
             Section {
-                Button {
-                    
-                } label: {
-                    Label("Open in Workshop", systemImage: "cloud.fill")
-                }.disabled(true)
+                if let id = WorkshopItem.parseID(hoveredWallpaper.project.workshopid?.rawValue
+                    ?? hoveredWallpaper.wallpaperDirectory.lastPathComponent),
+                   let url = URL(string: "https://steamcommunity.com/sharedfiles/filedetails/?id=" + id) {
+                    Link(destination: url) { Label("Open in Workshop", systemImage: "cloud.fill") }
+                }
                 Menu("Related Wallpapers") {
                     Link(destination: URL(string: "https://github.com/haren724/wallpaper-player-mac")!) {
                         Label("Browse All By", systemImage: "person.fill")

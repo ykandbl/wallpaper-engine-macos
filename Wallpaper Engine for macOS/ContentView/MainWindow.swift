@@ -82,7 +82,7 @@ class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         self.window.delegate = self
         self.window.isReleasedWhenClosed = false
-        self.window.title = "Wallpaper Engine for macOS \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as! String)"
+        self.window.title = "Wallpaper Engine \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as! String)"
         self.window.titlebarAppearsTransparent = true
         self.window.setFrameAutosaveName("MainWindow")
         self.window.isMovableByWindowBackground = true

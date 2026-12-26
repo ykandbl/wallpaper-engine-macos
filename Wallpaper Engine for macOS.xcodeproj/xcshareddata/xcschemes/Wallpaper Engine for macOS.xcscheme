@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "5EC47E752A2DB2E600120CCC"
-               BuildableName = "Wallpaper Engine for macOS.app"
+               BuildableName = "Wallpaper Engine.app"
                BlueprintName = "Wallpaper Engine for macOS"
                ReferencedContainer = "container:Wallpaper Engine for macOS.xcodeproj">
             </BuildableReference>
@@ -45,7 +45,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "5EC47E752A2DB2E600120CCC"
-            BuildableName = "Wallpaper Engine for macOS.app"
+            BuildableName = "Wallpaper Engine.app"
             BlueprintName = "Wallpaper Engine for macOS"
             ReferencedContainer = "container:Wallpaper Engine for macOS.xcodeproj">
          </BuildableReference>
@@ -62,7 +62,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "5EC47E752A2DB2E600120CCC"
-            BuildableName = "Wallpaper Engine for macOS.app"
+            BuildableName = "Wallpaper Engine.app"
             BlueprintName = "Wallpaper Engine for macOS"
             ReferencedContainer = "container:Wallpaper Engine for macOS.xcodeproj">
          </BuildableReference>

@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Wallpaper Engine for macOS uses the system audio spectrum to animate audio-reactive scene wallpapers. Audio is processed in memory and is not saved.</string>
+	<string>Wallpaper Engine uses the system audio spectrum to animate audio-reactive scene wallpapers. Audio is processed in memory and is not saved.</string>
 </dict>
 </plist>
