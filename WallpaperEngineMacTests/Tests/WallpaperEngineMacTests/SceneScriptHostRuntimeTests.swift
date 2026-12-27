@@ -694,6 +694,9 @@ final class SceneScriptHostRuntimeTests: XCTestCase {
             canvasSize: SIMD2<Float>(1920, 1080),
             property: .visible
         )
+        let journal = SceneDiagnostics()
+        engine.diagnostics = journal
+        engine.identify(throwing, object: 2)
         let entries = [
             SceneScriptRuntimePropertyBatchEntry(
                 handle: first,
@@ -730,6 +733,8 @@ final class SceneScriptHostRuntimeTests: XCTestCase {
         ]))
         XCTAssertEqual(values?[1], .double(1))
         XCTAssertEqual(values?[2], .bool(true))
+        XCTAssertEqual(journal.snapshot.issues.map(\.code), [.scriptTick])
+        XCTAssertEqual(journal.snapshot.issues.first?.object, 2)
     }
 
     func testRuntimePropertyBatchReadbackFailureContinuesWithoutSecondRead() {
@@ -767,6 +772,9 @@ final class SceneScriptHostRuntimeTests: XCTestCase {
             canvasSize: SIMD2<Float>(1920, 1080),
             property: .visible
         )
+        let journal = SceneDiagnostics()
+        engine.diagnostics = journal
+        engine.identify(throwingReadback, object: 1)
         let entries = [
             SceneScriptRuntimePropertyBatchEntry(
                 handle: throwingReadback,
@@ -805,6 +813,8 @@ final class SceneScriptHostRuntimeTests: XCTestCase {
             .double(3), .double(1), .double(0),
         ]))
         XCTAssertEqual(recovered?[1], .bool(false))
+        XCTAssertEqual(journal.snapshot.issues.map(\.code), [.scriptRead])
+        XCTAssertEqual(journal.snapshot.issues.first?.object, 1)
     }
 
     func testRuntimePropertyBatchResetsTimingBeforeEveryOrderedScript() {
@@ -1359,6 +1369,9 @@ final class SceneScriptHostRuntimeTests: XCTestCase {
             property: .origin
         )
 
+        let journal = SceneDiagnostics()
+        engine.diagnostics = journal
+        engine.identify(handle, object: 1)
         XCTAssertEqual(
             engine.tickPropertyValue(
                 handle: handle,
@@ -1388,6 +1401,8 @@ final class SceneScriptHostRuntimeTests: XCTestCase {
             ),
             .string("3.0 1.0 0.0")
         )
+        XCTAssertEqual(journal.snapshot.issues.map(\.code), [.scriptRead])
+        XCTAssertEqual(journal.snapshot.issues.first?.object, 1)
     }
 
     func testCachedAudioEntrypointPreservesRegisteredBufferValues() {
@@ -1691,5 +1706,179 @@ final class SceneScriptHostRuntimeTests: XCTestCase {
 
     private func vector(_ value: SIMD3<Float>) -> [String: Double] {
         ["x": Double(value.x), "y": Double(value.y), "z": Double(value.z)]
+    }
+}
+
+extension SceneScriptHostRuntimeTests {
+    func testDiagnosticSessionRequiresPresentationAndIsolatesLateFailures() {
+        let first = SceneDiagnostics(), second = SceneDiagnostics()
+        first.presented()
+        XCTAssertEqual(first.snapshot.phase, .loading)
+        first.prepared(layers: 1, effects: 0, particles: 0)
+        XCTAssertEqual(first.snapshot.phase, .waitingForFrame)
+        first.presented()
+        XCTAssertEqual(first.snapshot.phase, .playing)
+        XCTAssertEqual(first.snapshot.issues, [])
+        second.prepared(layers: 0, effects: 0, particles: 0)
+        second.failed(timeout: true)
+        second.presented()
+        first.record(.gpuCommand)
+        XCTAssertEqual(second.snapshot.phase, .failed)
+        XCTAssertEqual(second.snapshot.issues.map(\.code), [.firstFrameTimeout])
+        XCTAssertEqual(first.snapshot.issues.map(\.code), [.gpuCommand])
+    }
+
+    func testDiagnosticDeduplicationAndBoundedConcurrentUpdates() {
+        let journal = SceneDiagnostics()
+        DispatchQueue.concurrentPerform(iterations: 500) { n in
+            journal.record(.textureInput, object: n % 100)
+        }
+        XCTAssertEqual(journal.snapshot.issues.count, 64)
+        XCTAssertTrue(journal.snapshot.truncated)
+        XCTAssertFalse(journal.snapshot.hasErrors)
+        journal.record(.scriptTick, object: 88)
+        journal.record(.scriptTick, object: 88)
+        journal.record(.audioCapture)
+        journal.failed(reason: .parse)
+        XCTAssertEqual(journal.snapshot.issues.suffix(3).map(\.code), [.scriptTick, .audioCapture, .sceneLoad])
+        XCTAssertTrue(journal.snapshot.hasErrors)
+    }
+
+    func testDiagnosticAudioIsIndependentAndCanRecover() {
+        let journal = SceneDiagnostics()
+        journal.record(.audioCapture)
+        XCTAssertTrue(journal.snapshot.hasAudioIssue)
+        XCTAssertFalse(journal.snapshot.hasWarnings || journal.snapshot.hasErrors)
+        journal.record(.particleMode, object: 9)
+        journal.audioRecovered()
+        XCTAssertEqual(journal.snapshot.issues.map(\.code), [.particleMode])
+        XCTAssertFalse(journal.snapshot.hasAudioIssue)
+        XCTAssertTrue(journal.snapshot.hasWarnings)
+        journal.record(.audioCapture)
+        XCTAssertTrue(journal.snapshot.hasAudioIssue)
+    }
+
+    func testDiagnosticRealScriptFailureIsAttributedAndPrivate() {
+        let journal = SceneDiagnostics(), engine = ScriptEngine()
+        engine.diagnostics = journal
+        let handle = engine.createPropertyScript(
+            source: "export function update(v) { throw new TypeError('secret-example'); }",
+            scriptProperties: [:], initialValue: 1.0,
+            layerSeed: layer(id: 7, name: "secret-example"),
+            canvasSize: SIMD2<Float>(1920, 1080), property: .alpha
+        )
+        engine.identify(handle, object: 7)
+        for i in 0..<8 {
+            _ = engine.tickRuntimePropertyValue(handle: handle, property: .alpha,
+                                                time: Double(i), deltaTime: 0.016, fps: 60)
+        }
+        XCTAssertEqual(journal.snapshot.issues.map(\.code), [.scriptTick])
+        XCTAssertEqual(journal.snapshot.issues.first?.object, 7)
+        XCTAssertEqual(journal.snapshot.issues.first?.reason, .typeError)
+        let report = journal.snapshot.report(workshopID: "/Users/secret-example", energySaving: false)
+        XCTAssertFalse(report.contains("secret") || report.contains("Workshop:") || report.contains("/Users/"))
+        XCTAssertTrue(report.contains("pixel-exact"))
+        XCTAssertTrue(journal.snapshot.report(workshopID: "123", energySaving: true).contains("Workshop: 123"))
+    }
+}
+
+extension SceneScriptHostRuntimeTests {
+    private func projectControls() -> [WEPropertyDescriptor] {
+        WEPropertyParser.parse(projectData: Data(#"""
+        {"general":{"properties":{
+          "hair":{"type":"bool","value":true},
+          "clocklight":{"type":"slider","value":88},
+          "mode":{"type":"combo","value":"2"},
+          "tint":{"type":"color","value":"0.25 0.5 1"},
+          "title":{"type":"textinput","value":"x"},
+          "secret":{"type":"usershortcut","value":"do-not-export"},
+          "__proto__":{"type":"slider","value":5},
+          "constructor":{"type":"slider","value":7}
+        }}}
+        """#.utf8))
+    }
+
+    func testSceneControlsAreTypedIsolatedCopiesAndResetOnEmptyOverrides() {
+        let engine = ScriptEngine()
+        let controls = projectControls()
+        engine.setSceneUserProperties(controls, overrides: [:])
+        let h = engine.createPropertyScript(
+            source: #"""
+            export function update() {
+              const p = engine.userProperties;
+              if (typeof p.hair !== 'boolean' || typeof p.clocklight !== 'number'
+                  || typeof p.mode !== 'string' || p.title !== 'x'
+                  || p.secret !== undefined || p.stale !== undefined
+                  || p.hasOwnProperty('__proto__') || p.hasOwnProperty('constructor')
+                  || !(p.tint instanceof Vec3)) return -10;
+              const x = p.tint.x;
+              p.tint.x = 9;
+              p.clocklight = -10;
+              if (engine.userProperties.tint.x !== x) return -11;
+              return p.hair ? engine.userProperties.clocklight + x : 0;
+            }
+            """#,
+            scriptProperties: [:], initialValue: 1.0,
+            layerSeed: layer(id: 1, name: "Controls"),
+            canvasSize: SIMD2<Float>(960, 540), property: .alpha
+        )
+        func tick(_ time: Double) -> WESceneSettingValue? {
+            engine.tickRuntimePropertyValue(handle: h, property: .alpha, time: time, deltaTime: 0.03, fps: 30)
+        }
+        XCTAssertEqual(tick(1), .double(88.25))
+        engine.setSceneUserProperties(controls, overrides: ["hair": .double(0), "stale": .int(2)])
+        XCTAssertEqual(tick(2), .double(0))
+        engine.setSceneUserProperties(controls, overrides: ["clocklight": .double(15), "tint": .string("0.5 0 1")])
+        XCTAssertEqual(tick(3), .double(15.5))
+        engine.setSceneUserProperties(controls, overrides: [:])
+        XCTAssertEqual(tick(4), .double(88.25))
+    }
+
+    func testSceneControlsApplyToReadersWithoutChangingLocalBindings() {
+        let engine = ScriptEngine()
+        engine.setSceneUserProperties(projectControls(), overrides: ["clocklight": .double(44)])
+        func make(_ source: String, id: Int) -> ScriptLayerHandle {
+            engine.createPropertyScript(source: source, scriptProperties: ["local": 5], initialValue: 1.0,
+                layerSeed: layer(id: id, name: "Script"), canvasSize: SIMD2<Float>(960, 540), property: .alpha)
+        }
+        let h = make(#"""
+        let brightness = 0;
+        export function init() { brightness = engine.userProperties.clocklight; }
+        export function applyUserProperties(changed) {
+            if (changed.clocklight !== undefined) brightness = changed.clocklight;
+        }
+        export function update() { return brightness; }
+        """#, id: 1)
+        let legacy = make(#"""
+        let local = 0;
+        export function applyUserProperties(p) { local = p.clocklight === undefined ? p.local : -1; }
+        export function update() { return local; }
+        """#, id: 2)
+        for (i, expected) in [44.0, 77.0].enumerated() {
+            if i > 0 {
+                engine.setSceneUserProperties(projectControls(), overrides: ["clocklight": .double(expected)])
+                for handle in [h, legacy] { engine.setPropertyScriptProperties(handle: handle, values: ["local": 5]) }
+            }
+            for (handle, value) in [(h, expected), (legacy, 5.0)] {
+                XCTAssertEqual(engine.tickRuntimePropertyValue(handle: handle, property: .alpha,
+                    time: Double(i), deltaTime: 0.03, fps: 30), .double(value))
+            }
+        }
+    }
+
+    func testSoundStopIsDistinctFromPause() {
+        let engine = ScriptEngine()
+        let seed = layer(id: 3, name: "Track")
+        engine.configureSceneLayers([seed], canvasSize: SIMD2<Float>(960, 540))
+        let h = engine.createPropertyScript(source: #"""
+        export function update() {
+            const layer = thisScene.getLayer('Track');
+            layer.play(); layer.stop();
+            return layer.isPlaying() ? 0 : 1;
+        }
+        """#, scriptProperties: [:], initialValue: 1.0, layerSeed: seed,
+        canvasSize: SIMD2<Float>(960, 540), property: .alpha)
+        _ = engine.tickRuntimePropertyValue(handle: h, property: .alpha, time: 0, deltaTime: 0.03, fps: 30)
+        XCTAssertEqual(engine.drainHostActions(), [.playSound("Track"), .stopSound("Track")])
     }
 }

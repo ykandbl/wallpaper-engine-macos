@@ -12,7 +12,7 @@ import os.log
 
 /// Availability-neutral surface used by the macOS 13-deployable provider.
 /// The concrete Core Audio tap implementation is available on macOS 14.2+.
-protocol WEAudioCaptureBackend: AnyObject {
+protocol WEAudioCaptureBackend: AnyObject, Sendable {
     var format: AudioStreamBasicDescription { get }
 
     func start() throws

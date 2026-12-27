@@ -9,13 +9,17 @@ import Cocoa
 import SwiftUI
 
 extension AppDelegate {
-    func setMainMenu() {
+    @MainActor func setMainMenu() {
         // 主菜单
         let appMenu = NSMenuItem()
         appMenu.submenu = NSMenu(title: "Wallpaper Engine")
+        let check = NSMenuItem(title: String(localized: "Check for Updates…"),
+                               action: #selector(UpdateService.checkForUpdates), keyEquivalent: "")
+        check.target = UpdateService.shared
         appMenu.submenu?.items = [
             // 在此处添加子菜单项
             .init(title: String(localized: "About Wallpaper Engine"), action: #selector(self.showAboutUs), keyEquivalent: ""),
+            check,
             .separator(),
             .init(title: String(localized: "Settings..."), action: #selector(openSettingsWindow), keyEquivalent: ","),
             .separator(),

@@ -290,6 +290,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             let provider = WEAudioSpectrumProvider(
                 inputVolumePercent: audioInputVolumePercent
             )
+            provider.onAvailabilityChange = { [journal = scene.diagnostics] problem in
+                if let problem { journal.record(problem) } else { journal.audioRecovered() }
+            }
             audioSpectrumProvider = provider
             if isPaused {
                 // `isPaused` can be configured before setScene(). Record that
@@ -390,6 +393,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     /// Fired on MainActor only after the first command buffer for a newly-set
     /// scene completes successfully. The loading cover waits for this signal.
     public var onFirstFramePresented: (() -> Void)?
+    var pendingSounds: [String: SceneScriptHostAction] = [:]
     var onScriptHostActions: (([SceneScriptHostAction]) -> Void)?
 
     /// Whether rendering is paused (e.g. app in background, battery saver).
@@ -658,6 +662,10 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             )
             for effect in object.effects {
                 for fbo in effect.fbos {
+                    if let size = fbo.fittedSize(width: Int(object.objectSize.x), height: Int(object.objectSize.y)) {
+                        dedicatedBytes += Int64(size.width) * Int64(size.height) * 4
+                        continue
+                    }
                     dedicatedBytes += textureBytes(
                         width: object.objectSize.x,
                         height: object.objectSize.y,
@@ -1324,7 +1332,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                     animationName: animation,
                     property: property
                 )
-            case .playSound, .pauseSound, .openUserShortcut:
+            case .playSound, .pauseSound, .stopSound, .openUserShortcut:
                 break
             }
         }
@@ -1437,9 +1445,10 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         inflightSemaphore.wait()
         let semaphore = inflightSemaphore
         let gpuFrameTiming = gpuFrameTimingAccumulator
-        cmd.addCompletedHandler { completed in
+        cmd.addCompletedHandler { [journal = scene.diagnostics] completed in
             gpuFrameTiming.record(completed)
             semaphore.signal()
+            if completed.status == .error { journal.record(.gpuCommand) }
         }
 
         frameCounter &+= 1
@@ -1468,6 +1477,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         if let pointer = pendingRigPointer {
             pendingRigPointer = nil
             scene.scriptEngine?.setCursorState(worldPosition: pointer.position, leftDown: pointer.down)
+        }
+        if scene.hasScriptedBones {
+            scene.scriptEngine?.prepareScriptBones(deltaTime: Double(dt), overrides: userPropertyOverrides)
         }
         scene.tickPropertyAnimations(deltaTime: Double(dt))
         let scriptActions = scene.tickPropertyScripts(
@@ -1650,6 +1662,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             ? refractSnapshotProvider.getOrCreate(matching: fullFrameBuffer)
             : nil
         if anyRefractParticle && refractSnapshot == nil && !didLogRefractSnapshotAllocFailure {
+            loadedScene?.diagnostics.record(.refraction)
             logger.warning("[ParticleRefractDiag] refract snapshot texture allocation failed; REFRACT particles will be skipped this scene")
             didLogRefractSnapshotAllocFailure = true
         }
@@ -2422,6 +2435,11 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             // Bind vertex buffer at index 30 (avoids conflict with uniform buffers)
             encoder.setVertexBuffer(obj.skinInput ?? obj.vertexBuffer, offset: 0, index: 30)
             var palette: [String: [UInt8]] = [:]
+            if let timeline = matPass.spriteTimeline {
+                let frame = timeline.key(at: sceneTime.time)
+                palette["g_Texture0Rotation"] = withUnsafeBytes(of: frame.axes) { Array($0) }
+                palette["g_Texture0Translation"] = withUnsafeBytes(of: frame.origin) { Array($0) }
+            }
             if obj.skinInput != nil, let animator = obj.puppetAnimator {
                 // Reflected mat4x3 arrays use four padded 16-byte columns.
                 palette["g_Bones"] = animator.skinMatrices.withUnsafeBytes { Array($0) }
@@ -2640,6 +2658,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 || effect.passes.contains(where: { $0.target?.isEmpty == false || !$0.bind.isEmpty })
             if Self.skipMultiPassEffects
                 && hasTopology
+                && !effect.supportsSignedFeedback
                 && !Self.multiPassEffectObjectIds.contains(obj.id) {
                 continue
             }
@@ -2648,19 +2667,25 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             // do not need to survive across effects).
             var fboMap: [String: MTLTexture] = [:]
             fboMap["previous"] = readBuffer
+            let usesSimulation = effect.fbos.contains { $0.isSignedRG }
             for fbo in effect.fbos {
-                let w = max(1, Int(Float(Int(obj.objectSize.x) / max(1, fbo.scale)) * resolutionScale))
-                let h = max(1, Int(Float(Int(obj.objectSize.y) / max(1, fbo.scale)) * resolutionScale))
-                let texture = usesReusableEffectTargets
-                    ? fboProvider.obtainReusableNamedFbo(
-                        name: fbo.name, width: w, height: h
-                    )
+                let fixed = fbo.fittedSize(width: Int(obj.objectSize.x), height: Int(obj.objectSize.y))
+                let w = fixed?.width ?? max(1, Int(Float(Int(obj.objectSize.x) / max(1, fbo.scale)) * resolutionScale))
+                let h = fixed?.height ?? max(1, Int(Float(Int(obj.objectSize.y) / max(1, fbo.scale)) * resolutionScale))
+                let format: MTLPixelFormat = fbo.isSignedRG ? .rg16Float : .bgra8Unorm
+                let persistent = fbo.unique || fbo.isSignedRG
+                let texture = usesReusableEffectTargets && !persistent
+                    ? fboProvider.obtainReusableNamedFbo(name: fbo.name, width: w, height: h, pixelFormat: format)
                     : fboProvider.obtainNamedFbo(
-                        objectId: obj.id, name: fbo.name, width: w, height: h
+                        objectId: obj.id, name: persistent ? "\(effect.effectId):\(fbo.name)" : fbo.name,
+                        width: w, height: h, pixelFormat: format
                     )
-                if let tex = texture {
-                    fboMap[fbo.name] = tex
-                }
+                if let tex = texture { fboMap[fbo.name] = tex }
+            }
+            // Don't run an RG pipeline against a BGRA fallback if allocation failed.
+            if usesSimulation && effect.fbos.contains(where: { fboMap[$0.name] == nil }) {
+                flattenedEffectPassIndex += effect.passes.count
+                continue
             }
 
             if hasTopology, !didLogEffectTopology.contains(EffectTopologyLogKey(objectId: obj.id, effectId: effect.effectId)) {
@@ -3108,7 +3133,11 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 //    untouched — readBuffer continues to hold the value at the
                 //    chain's last default-write point, available to subsequent
                 //    passes via bind={name: 'previous'}.
-                fboMap["previous"] = outputTex
+                // Feedback passes update simulation state, not the source image.
+                // The final composite reads both the image and the signed field.
+                if !usesSimulation || writingToWriteBuffer {
+                    fboMap["previous"] = outputTex
+                }
                 if writingToWriteBuffer {
                     if let scissor = energySavingScissor {
                         pendingPingPongDifference = MTLRegionMake2D(
@@ -4920,8 +4949,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     /// rather than the topology system itself. See the spec's Closing Summary
     /// for details and follow-up plans.
     ///
-    /// Set false to re-enable multi-pass effect rendering once the shader-side
-    /// problem is fixed.
+    /// Fully compiled signed feedback chains have a separate validated path.
     private static let skipMultiPassEffects: Bool = true
 
     /// Parses a name like "g_Texture2" → 2.

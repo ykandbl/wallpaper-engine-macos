@@ -214,11 +214,13 @@ private struct ScenePropertyScriptSource {
     let alpha: Float
     let color: SIMD3<Float>
     let scripts: [WESceneScriptedProperty: WEScenePropertyScript]
+    let playing: Bool
 
     init(_ object: WESceneObject) {
         id = object.id
         name = object.name
         parent = object.parent
+        playing = object.sound?.isEmpty == false && !object.startSilent
         alignment = object.extras["alignment"]?.resolvedStringValue
         origin = object.origin
         scale = object.scale
@@ -235,6 +237,7 @@ private struct ScenePropertyScriptSource {
         name = object.name
         parent = nil
         alignment = nil
+        playing = false
         origin = object.baseOrigin
         scale = object.baseScale
         angles = object.baseAngles
@@ -266,6 +269,8 @@ extension WELoadedScene {
             return
         }
         let engine = ScriptEngine()
+        engine.diagnostics = diagnostics
+        engine.setSceneUserProperties(scriptUserProperties, overrides: [:])
         scriptEngine = engine
         let canvasSize = SIMD2<Float>(
             Float(projection.width),
@@ -308,6 +313,7 @@ extension WELoadedScene {
                     ) ?? Self.layerSeed(for: pending),
                     canvasSize: canvasSize
                 )
+                engine.identify(created, object: pending.objectId)
                 if created != kInvalidLayerHandle {
                     handle = created
                 } else if pending.textUserSetting == nil
@@ -356,6 +362,7 @@ extension WELoadedScene {
                     canvasSize: canvasSize,
                     property: property
                 )
+                engine.identify(handle, object: object.id)
                 guard handle != kInvalidLayerHandle else {
                     logger.warning("[SceneScriptError] id=\(object.id, privacy: .public) name=\"\(object.name ?? "", privacy: .private)\" property=\"\(property.rawValue, privacy: .public)\" create failed")
                     continue
@@ -371,8 +378,7 @@ extension WELoadedScene {
                 propertyStates[key] = ScenePropertyScriptState(
                     readsRigControls: hasScriptedBones && descriptor.scriptProperties.isEmpty
                         && descriptor.source.contains("applyUserProperties")
-                        && (descriptor.source.contains("getBoneIndex")
-                            || descriptor.source.contains("setLocalBoneAngles")),
+                        && ScriptTransformer.boneAPINames.contains(where: { descriptor.source.contains($0) }),
                     handle: handle,
                     objectId: object.id,
                     objectName: object.name,
@@ -447,6 +453,7 @@ extension WELoadedScene {
                 layerSeed: Self.layerSeed(for: owner),
                 canvasSize: canvasSize
             )
+            engine.identify(handle, object: owner.id)
             guard handle != kInvalidLayerHandle else {
                 logger.warning("[SceneScriptError] id=\(owner.id, privacy: .public) target=\"\(String(describing: source.target), privacy: .private)\" create failed")
                 continue
@@ -474,6 +481,7 @@ extension WELoadedScene {
         _ overrides: [String: WESceneSettingValue]
     ) {
         guard let scriptEngine else { return }
+        scriptEngine.setSceneUserProperties(scriptUserProperties, overrides: overrides)
         for state in scriptedTextStates {
             guard let handle = state.handle else { continue }
             scriptEngine.setPropertyScriptProperties(
@@ -925,6 +933,7 @@ extension WELoadedScene {
             "angles": vectorSeed(object.angles),
             "size": vectorSeed(SIMD3<Float>(object.size.x, object.size.y, 0)),
             "visible": object.visible,
+            "playing": object.playing,
             "alpha": Double(object.alpha),
             "color": vectorSeed(object.color),
         ]
@@ -1041,10 +1050,17 @@ extension WELoadedScene {
                 if WELoadedScene.propertyAffectsRuntimeObjectState(property) {
                     requiresRuntimeObjectRefreshEachFrame = true
                 }
-                scriptedLayerValues[ScenePropertyScriptKey(
-                    objectId: objectID,
-                    property: property
-                )] = value
+                let key = ScenePropertyScriptKey(objectId: objectID, property: property)
+                // A first-frame write can be drained before the batch starts
+                // acknowledging its own writes. Keep one owner for material inputs:
+                // a later cross-layer write wins this frame, and the next
+                // successful script result must be able to replace it.
+                if (property == .color || property == .alpha),
+                   scriptedPropertyStates[key] != nil {
+                    scriptedPropertyStates[key]?.currentValue = value
+                } else {
+                    scriptedLayerValues[key] = value
+                }
             }
         }
     }

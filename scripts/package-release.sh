@@ -24,6 +24,17 @@ cp LICENSE AUTHORS.md THIRD_PARTY_NOTICES.md "$out/dist/"
 strip -S "$app/Contents/MacOS/$name"
 plutil -create xml1 "$out/signing.plist"
 plutil -insert 'com\.apple\.security\.device\.audio-input' -bool YES "$out/signing.plist"
+# Ad-hoc signatures have no Team ID to match a dynamically linked framework.
+# Remove this exception for Developer ID builds signed by one team.
+plutil -insert 'com\.apple\.security\.cs\.disable-library-validation' -bool YES "$out/signing.plist"
+# Xcode strips public/private headers when embedding the binary framework.
+# Seal the actual embedded files, not the upstream development layout.
+framework="$app/Contents/Frameworks/Sparkle.framework"
+test -x "$framework/Versions/B/Autoupdate"
+for component in "$framework"/Versions/B/{Autoupdate,Updater.app,XPCServices/Downloader.xpc,XPCServices/Installer.xpc}; do
+  codesign --verify --strict "$component"
+done
+codesign -f -s - --options runtime "$framework"
 codesign -f -s - --options runtime --entitlements "$out/signing.plist" "$app"
 codesign --verify --strict --deep "$app"
 pkg="Wallpaper-Engine-$version-arm64.zip"

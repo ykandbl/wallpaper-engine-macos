@@ -557,8 +557,8 @@ struct WorkshopView: View {
 
     private func request(_ item: WorkshopItem) {
         model.request(item) { [weak library, weak player] wallpaper in
-            library?.refresh()
-            player?.nextCurrentWallpaper = wallpaper
+            guard let player else { return }
+            library?.applyWorkshopWallpaper(wallpaper, player: player)
         }
     }
 
@@ -587,14 +587,40 @@ struct WorkshopView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing:10) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                searchControls
+                sortControls
+                accountControls
+                detailToggle
+            }
+            VStack(spacing: 8) {
+                HStack(spacing: 10) { searchControls; detailToggle }
+                HStack(spacing: 10) { sortControls; Spacer(); accountControls }
+            }
+        }.controlSize(.large)
+    }
+
+    @ViewBuilder private var detailToggle: some View {
+        if player.currentWallpaper.project != .invalid {
+            let shown = library.showsWorkshopDetails(for: player.currentWallpaper)
+            Button { library.toggleWorkshopDetails(for: player.currentWallpaper) } label: {
+                Image(systemName: "sidebar.right")
+                    .foregroundStyle(shown ? Color.accentColor : .primary)
+            }
+            .help(shown ? Text("Hide wallpaper details") : Text("Show wallpaper details"))
+            .accessibilityLabel(shown ? Text("Hide wallpaper details") : Text("Show wallpaper details"))
+        }
+    }
+
+    @ViewBuilder private var searchControls: some View {
             Button { showFilters.toggle() } label: {
                 Label("Filters", systemImage:"sidebar.left").foregroundStyle(showFilters ? Color.accentColor : .primary)
             }
             HStack(spacing:6) {
                 Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
                 TextField("Search Steam Workshop or paste a link or ID",text:$model.query)
-                    .textFieldStyle(.plain).onSubmit { model.browse() }
+                    .textFieldStyle(.plain).frame(minWidth: 140).onSubmit { model.browse() }
                 if !model.query.isEmpty {
                     Button { model.query = ""; model.browse() } label: {
                         Image(systemName:"xmark.circle.fill").foregroundStyle(.secondary)
@@ -603,6 +629,9 @@ struct WorkshopView: View {
             }.padding(.horizontal,9).frame(height:30)
                 .background(.quaternary.opacity(0.55),in:RoundedRectangle(cornerRadius:7))
             Button("Search") { model.browse() }
+    }
+
+    @ViewBuilder private var sortControls: some View {
             Picker("Sort",selection:$model.filters.sort) {
                 Text("Most popular").tag("trend")
                 Text("Most recent").tag("mostrecent")
@@ -621,6 +650,9 @@ struct WorkshopView: View {
                     Text("All time").tag(-1)
                 }.labelsHidden().frame(width:108)
             }
+    }
+
+    @ViewBuilder private var accountControls: some View {
             if model.saved.isEmpty {
                 Button { model.openLogin() } label: { Label("Steam sign-in",systemImage:"person.crop.circle") }
                     .disabled(model.busy)
@@ -631,7 +663,6 @@ struct WorkshopView: View {
                 } label: { Label(model.saved,systemImage:"person.crop.circle.fill").lineLimit(1) }
                 .frame(maxWidth:142).disabled(model.busy)
             }
-        }.controlSize(.large)
     }
 
     private var chips: some View {
@@ -734,6 +765,10 @@ struct WorkshopView: View {
                         else { Image(systemName: "photo").font(.title).foregroundStyle(.secondary) }
                     }
                 }.clipped().clipShape(RoundedRectangle(cornerRadius: 7))
+                // scaledToFill can draw outside the preview's layout bounds.
+                // Clipping affects pixels, not SwiftUI's hit-testing region.
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             Link(destination: item.url) {
                 Text(item.title).lineLimit(1).truncationMode(.tail).font(.headline)
             }.help(item.title)

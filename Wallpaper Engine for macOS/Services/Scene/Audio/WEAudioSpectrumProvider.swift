@@ -48,6 +48,52 @@ public final class WEAudioSpectrumProvider: NSObject, @unchecked Sendable {
     private let processingQueue = DispatchQueue(label: "com.openWE.audioSpectrum", qos: .userInteractive)
     private let inputCalibrationLock: OSAllocatedUnfairLock<WEAudioInputCalibrationState>
 
+    // HAL can block while Core Audio negotiates a device or asks for
+    // permission. Never run that work on the main or audio callback queue.
+    private static let deviceQueue = DispatchQueue(
+        label: "com.openWE.audioDevice", qos: .userInitiated
+    )
+
+    private static func retire(_ backend: WEAudioCaptureBackend?) {
+        guard let backend else { return }
+        deviceQueue.async { backend.stop() }
+    }
+
+    @available(macOS 14.2, *)
+    private func openTap(generation: UInt64) async throws -> WECoreAudioTapCaptureBackend {
+        let gate = activeCaptureGenerationLock
+        let callbacks = processingQueue
+        return try await withCheckedThrowingContinuation { continuation in
+            Self.deviceQueue.async { [weak self] in
+                do {
+                    guard gate.withLock({ $0 == generation }) else {
+                        throw CancellationError()
+                    }
+                    let backend = try WECoreAudioTapCaptureBackend(
+                        callbackQueue: callbacks
+                    ) { [weak self] bufferList, format in
+                        self?.processAudioBufferList(
+                            bufferList, format: format, generation: generation
+                        )
+                    }
+                    guard gate.withLock({ $0 == generation }) else {
+                        backend.stop()
+                        throw CancellationError()
+                    }
+                    do {
+                        try backend.start()
+                    } catch {
+                        backend.stop()
+                        throw error
+                    }
+                    continuation.resume(returning: backend)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
     // System audio capture (Core Audio process tap on macOS 14.2+)
     private var captureBackend: WEAudioCaptureBackend?
 
@@ -72,6 +118,7 @@ public final class WEAudioSpectrumProvider: NSObject, @unchecked Sendable {
     private var lifecycle = WEAudioCaptureLifecycle()
     private var isCapturing = false
     private var isDegraded = false
+    var onAvailabilityChange: ((SceneDiagnostics.Code?) -> Void)?
     private var isPaused = false
     private var didLogFirstNonZero = false
     private var didLogUnsupportedPCM = false
@@ -169,46 +216,22 @@ public final class WEAudioSpectrumProvider: NSObject, @unchecked Sendable {
         // silently fall back to ScreenCaptureKit on older systems.
         guard #available(macOS 14.2, *) else {
             isDegraded = true
+            onAvailabilityChange?(.audioUnsupported)
             logger.info("[AudioVisDiag] macOS < 14.2 — Core Audio taps unavailable; audio visualization is disabled without requesting Screen Recording")
             return
         }
 
+        guard !Task.isCancelled else { return }
+        // HAL may deliver a buffer synchronously from AudioDeviceStart.
+        activeCaptureGenerationLock.withLock { $0 = generation }
         do {
-            let backend = try WECoreAudioTapCaptureBackend(
-                callbackQueue: processingQueue
-            ) { [weak self] bufferList, format in
-                self?.processAudioBufferList(
-                    bufferList,
-                    format: format,
-                    generation: generation
-                )
-            }
-
+            let backend = try await openTap(generation: generation)
             guard lifecycle.acceptsCaptureResult(generation: generation),
                   !Task.isCancelled else {
-                backend.stop()
-                return
-            }
-
-            // Publish the generation before AudioDeviceStart because HAL may
-            // synchronously deliver its first buffer during that call.
-            self.activeCaptureGenerationLock.withLock { $0 = generation }
-            do {
-                try backend.start()
-            } catch {
-                self.activeCaptureGenerationLock.withLock {
+                activeCaptureGenerationLock.withLock {
                     if $0 == generation { $0 = nil }
                 }
-                backend.stop()
-                throw error
-            }
-
-            guard lifecycle.acceptsCaptureResult(generation: generation),
-                  !Task.isCancelled else {
-                self.activeCaptureGenerationLock.withLock {
-                    if $0 == generation { $0 = nil }
-                }
-                backend.stop()
+                Self.retire(backend)
                 return
             }
 
@@ -219,17 +242,17 @@ public final class WEAudioSpectrumProvider: NSObject, @unchecked Sendable {
             let inputVolumePercent = inputCalibrationLock.withLock {
                 $0.volumePercent
             }
+            onAvailabilityChange?(nil)
             logger.info("[AudioVisDiag] Audio capture started: backend=CoreAudioTap sampleRate=\(backend.format.mSampleRate) bufferSize=1024 channelCount=\(backend.format.mChannelsPerFrame) excludesSelf=false inputVolumePercent=\(inputVolumePercent)")
 
         } catch {
-            guard lifecycle.acceptsCaptureResult(generation: generation),
-                  !Task.isCancelled else {
-                return
-            }
             activeCaptureGenerationLock.withLock {
                 if $0 == generation { $0 = nil }
             }
+            guard lifecycle.acceptsCaptureResult(generation: generation),
+                  !Task.isCancelled else { return }
             isDegraded = true
+            onAvailabilityChange?(.audioCapture)
             logger.warning("[AudioVisDiag] Audio capture failed: \(error.localizedDescription, privacy: .private)")
         }
     }
@@ -246,7 +269,7 @@ public final class WEAudioSpectrumProvider: NSObject, @unchecked Sendable {
         mockCaptureLock.withLock { $0 = false }
         activeCaptureGenerationLock.withLock { $0 = nil }
 
-        activeBackend?.stop()
+        Self.retire(activeBackend)
 
         // Clear spectrum
         bufferLock.withLock { $0 = .zero }
@@ -271,7 +294,7 @@ public final class WEAudioSpectrumProvider: NSObject, @unchecked Sendable {
         bufferLock.withLock { $0 = .zero }
         resetProcessingState()
 
-        activeBackend?.stop()
+        Self.retire(activeBackend)
         logger.info("[AudioVisDiag] Audio capture paused")
     }
 

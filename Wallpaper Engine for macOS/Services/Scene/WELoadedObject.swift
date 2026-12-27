@@ -494,6 +494,7 @@ public struct WELoadedMaterialPass {
     // Only set by the loader for a verified static, one-to-one albedo sampler.
     var sparseSupport: WETexturePixelBounds? = nil
     public let pipelineState: MTLRenderPipelineState
+    public let spriteTimeline: WESpriteTimeline?
     public let vertexLayout: WEUniformBufferLayout?
     public let fragmentLayout: WEUniformBufferLayout?
     public let bindings: WEUniformBindings
@@ -518,6 +519,7 @@ public struct WELoadedMaterialPass {
 
     public init(
         pipelineState: MTLRenderPipelineState,
+        spriteTimeline: WESpriteTimeline? = nil,
         vertexLayout: WEUniformBufferLayout? = nil,
         fragmentLayout: WEUniformBufferLayout? = nil,
         bindings: WEUniformBindings = WEUniformBindings(),
@@ -534,6 +536,7 @@ public struct WELoadedMaterialPass {
         hasUniformFullFrameSamplerCertificate: Bool = false
     ) {
         self.pipelineState = pipelineState
+        self.spriteTimeline = spriteTimeline
         self.vertexLayout = vertexLayout
         self.fragmentLayout = fragmentLayout
         self.bindings = WEUniformBinder.prepareBindings(
@@ -582,12 +585,14 @@ public struct WELoadedEffect {
     /// MTLTexture per fbo via `WEFBOProvider.obtainNamedFbo` and exposes it
     /// through the per-effect `fboMap` dictionary.
     public let fbos: [WELoadedEffectFbo]
+    public let supportsSignedFeedback: Bool
 
     public init(
         effectId: Int,
         passes: [WELoadedEffectPass],
         visible: Bool = true,
         fbos: [WELoadedEffectFbo] = [],
+        supportsSignedFeedback: Bool = false,
         visibleUserPropertyName: String? = nil,
         visibleUserPropertyCondition: WESceneSettingValue? = nil
     ) {
@@ -595,6 +600,7 @@ public struct WELoadedEffect {
         self.passes = passes
         self.visible = visible
         self.fbos = fbos
+        self.supportsSignedFeedback = supportsSignedFeedback
         self.visibleUserPropertyName = visibleUserPropertyName
         self.visibleUserPropertyCondition = visibleUserPropertyCondition
     }
@@ -608,26 +614,8 @@ public struct WELoadedEffect {
     }
 }
 
-/// Runtime form of `WEEffectFbo` carried on `WELoadedEffect`.
-///
-/// Mirrors catsout/wallpaper-scene-renderer/src/wpscene/WPImageObject.h:32-37
-/// (`WPEffectFbo`). `format` is parsed but currently ignored by the renderer
-/// (we hard-pin BGRA8). The actual MTLTexture is allocated lazily by
-/// `WEFBOProvider.obtainNamedFbo` keyed on `(objectId, name, w, h)` so the
-/// same fbo declaration shared across multiple effect-bearing objects gets
-/// distinct GPU textures.
-public struct WELoadedEffectFbo {
-    public let name: String
-    /// Resolution divisor. 1 = object.size, 2 = half resolution, 4 = quarter.
-    public let scale: Int
-    public let format: String?
-
-    public init(name: String, scale: Int = 1, format: String? = nil) {
-        self.name = name
-        self.scale = scale
-        self.format = format
-    }
-}
+/// The runtime needs the original format, fit and lifetime, not only scale.
+public typealias WELoadedEffectFbo = WEEffectFbo
 
 // MARK: - WELoadedEffectPass
 

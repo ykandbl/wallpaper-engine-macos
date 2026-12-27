@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct WallpaperPreview: SubviewOfContentView {
     @ObservedObject var viewModel: ContentViewModel
@@ -72,29 +73,7 @@ struct WallpaperPreview: SubviewOfContentView {
                             
                         }
                     }
-                    HStack {
-                        Image(systemName: "person.crop.circle")
-                            .resizable()
-                            .frame(width: 32, height: 32)
-                        Text(
-                            wallpaperViewModel.currentWallpaper.project.displayAuthor
-                                ?? String(localized: "Unkown Author")
-                        )
-                    }
-                    HStack {
-                        HStack(spacing: 5) {
-                            Image(systemName: "star")
-                            Image(systemName: "star")
-                            Image(systemName: "star")
-                            Image(systemName: "star")
-                            Image(systemName: "star")
-                        }
-                        .font(.caption)
-                        Button { } label: {
-                            Image(systemName: "heart")
-                        }
-                        .disabled(true)
-                    }
+                    WorkshopCreditView(wallpaper: wallpaperViewModel.currentWallpaper)
                     HStack {
                         Text(wallpaperViewModel.currentWallpaper.project.type)
                         Text(wallpaperSize)
@@ -149,9 +128,9 @@ struct WallpaperPreview: SubviewOfContentView {
                     }
                     VStack(spacing: 3) {
                         Button {
-                            deleteCurrentWallpaper()
+                            viewModel.confirmRemoval(of: wallpaperViewModel.currentWallpaper)
                         } label: {
-                            Label("取消订阅", systemImage: "xmark")
+                            Label("Unsubscribe", systemImage: "xmark")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -176,6 +155,10 @@ struct WallpaperPreview: SubviewOfContentView {
                             }
                             .disabled(true)
                         }
+                    }
+                    if wallpaperViewModel.currentWallpaper.project.type.lowercased() == "scene" {
+                        SceneDiagnosticIndicator(wallpaper: wallpaperViewModel.currentWallpaper,
+                                                 model: wallpaperViewModel.sceneViewModel)
                     }
                     // MARK: Properties
                     HStack(spacing: 3) {
@@ -320,28 +303,6 @@ struct WallpaperPreview: SubviewOfContentView {
                 wallpaperSize = "??? MB"
             }
         }
-    }
-
-    /// Deletes the current wallpaper from the library and refreshes the list.
-    private func deleteCurrentWallpaper() {
-        let url = wallpaperViewModel.currentWallpaper.wallpaperDirectory
-        let fm = FileManager.default
-
-        // Confirm deletion
-        let alert = NSAlert()
-        alert.messageText = "确认删除壁纸"
-        alert.informativeText = "将永久删除「\(wallpaperViewModel.currentWallpaper.project.title)」及其所有文件。此操作不可撤销。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "删除")
-        alert.addButton(withTitle: "取消")
-
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        // Delete the wallpaper folder
-        try? fm.removeItem(at: url)
-
-        // Refresh the wallpaper list
-        viewModel.refresh()
     }
 
     /// Shows all tags about current wallpaper in horizontal
@@ -546,6 +507,277 @@ extension URL {
         return try FileManager.default.contentsOfDirectory(at: self, includingPropertiesForKeys: nil).lazy.reduce(0) {
                  (try $1.resourceValues(forKeys: [.totalFileAllocatedSizeKey])
                     .totalFileAllocatedSize ?? 0) + $0
+        }
+    }
+}
+
+private struct WorkshopCreditView: View {
+    let wallpaper: WEWallpaper
+    @State private var credit: WorkshopAttribution?
+
+    private var itemID: String? {
+        WorkshopAttribution.itemID(declared: wallpaper.project.workshopid?.rawValue,
+                                   link: wallpaper.project.workshopurl,
+                                   folder: wallpaper.wallpaperDirectory.lastPathComponent)
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let name = credit?.author ?? wallpaper.project.displayAuthor {
+                HStack(spacing: 8) {
+                    if let avatar = credit?.avatar {
+                        AsyncImage(url: avatar) { phase in
+                            if let image = phase.image {
+                                image.resizable().scaledToFill().frame(width: 32, height: 32)
+                                    .clipShape(Circle()).accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    Text(verbatim: name).lineLimit(2).multilineTextAlignment(.center)
+                }
+            }
+            if let stars = credit?.stars {
+                HStack(spacing: 6) {
+                    HStack(spacing: 3) {
+                        ForEach(1...5, id: \.self) { index in
+                            Image(systemName: index <= stars ? "star.fill" : "star")
+                                .foregroundStyle(index <= stars ? Color.orange : Color.secondary.opacity(0.5))
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Rating"))
+                    .accessibilityValue(Text(verbatim: "\(stars) / 5"))
+                    if let votes = credit?.votes {
+                        Text(verbatim: "(\(votes.formatted()))").foregroundStyle(.secondary)
+                    }
+                }.font(.caption)
+            }
+        }
+        .task(id: itemID) {
+            credit = nil
+            guard let itemID else { return }
+            let result = await WorkshopAttributionStore.shared.lookup(itemID)
+            guard !Task.isCancelled else { return }
+            credit = result
+        }
+    }
+}
+
+private struct SceneDiagnosticIndicator: View {
+    let wallpaper: WEWallpaper
+    @ObservedObject var model: SceneWallpaperViewModel
+
+    var body: some View {
+        if let selection = model.diagnosticSelection,
+           selection.identity == wallpaper.wallpaperDirectory.standardizedFileURL.path {
+            SceneDiagnosticBadge(
+                journal: selection.journal,
+                workshopID: WorkshopAttribution.itemID(
+                    declared: wallpaper.project.workshopid?.rawValue,
+                    link: wallpaper.project.workshopurl,
+                    folder: wallpaper.wallpaperDirectory.lastPathComponent
+                ),
+                energySaving: selection.energySaving
+            )
+            .id(ObjectIdentifier(selection.journal))
+        }
+    }
+}
+
+private extension SceneDiagnostics.Snapshot {
+    var status: (symbol: String, color: Color, title: String) {
+        if phase == .failed {
+            return ("xmark.octagon.fill", .red, String(localized: "Scene failed to start"))
+        }
+        if hasErrors {
+            return ("exclamationmark.circle.fill", .red, String(localized: "Rendering errors detected"))
+        }
+        switch phase {
+        case .loading: return ("clock", .secondary, String(localized: "Loading scene…"))
+        case .waitingForFrame: return ("clock", .secondary, String(localized: "Waiting for first frame…"))
+        case .playing, .failed: break
+        }
+        if hasWarnings {
+            return ("exclamationmark.triangle.fill", .orange, String(localized: "Possible visual differences"))
+        }
+        return ("checkmark.circle", .green, String(localized: "No rendering errors detected"))
+    }
+}
+
+private struct SceneDiagnosticBadge: View {
+    @ObservedObject var journal: SceneDiagnostics
+    let workshopID: String?
+    let energySaving: Bool
+    @State private var expanded = false
+
+    var body: some View {
+        let state = journal.snapshot
+        let status = state.status
+        Button { expanded = true } label: {
+            HStack(spacing: 9) {
+                Image(systemName: status.symbol).foregroundStyle(status.color).font(.title3)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Rendering diagnostics").fontWeight(.medium)
+                    Text(status.title).foregroundStyle(.secondary).font(.callout)
+                    if state.hasAudioIssue {
+                        Text("Audio capture unavailable").foregroundStyle(.orange).font(.callout)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(10)
+            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $expanded) {
+            SceneDiagnosticDetail(journal: journal, workshopID: workshopID, energySaving: energySaving)
+        }
+    }
+}
+
+private struct SceneDiagnosticDetail: View {
+    @ObservedObject var journal: SceneDiagnostics
+    let workshopID: String?
+    let energySaving: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var feedback = ""
+
+    private func report() -> String {
+        journal.snapshot.report(workshopID: workshopID, energySaving: energySaving)
+    }
+
+    private func saveReport() {
+        let text = report()
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Scene-diagnostics.txt"
+        panel.allowedContentTypes = [.plainText]
+        panel.begin { result in
+            guard result == .OK, let url = panel.url else { return }
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+                feedback = String(localized: "Report saved")
+            } catch {
+                feedback = String(localized: "Could not save report")
+            }
+        }
+    }
+
+    var body: some View {
+        let state = journal.snapshot
+        let status = state.status
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Rendering diagnostics").font(.title2.bold())
+                Spacer()
+                Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .accessibilityLabel(Text("Close")).keyboardShortcut(.cancelAction)
+            }
+            Label { Text(status.title).font(.headline) } icon: {
+                Image(systemName: status.symbol).foregroundStyle(status.color)
+            }
+            if let totals = state.totals {
+                HStack(spacing: 18) {
+                    Text("Loaded").foregroundStyle(.secondary)
+                    Text("Layers: \(totals.layers)")
+                    Text("Effect passes: \(totals.effects)")
+                    Text("Particle systems: \(totals.particles)")
+                }
+                .font(.callout).monospacedDigit()
+            }
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 15) {
+                    if state.issues.isEmpty {
+                        Text("No issues recorded for this scene yet.").foregroundStyle(.secondary)
+                    }
+                    ForEach(SceneDiagnostics.Kind.allCases, id: \.self) { kind in
+                        let list = state.issues.filter { $0.code.kind == kind }
+                        if !list.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(kind.heading).font(.headline)
+                                ForEach(list) { issue in
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(issue.code.message)
+                                        Text(issue.context).font(.system(.caption, design: .monospaced))
+                                            .foregroundStyle(.secondary).textSelection(.enabled)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if state.truncated {
+                        Text("Some additional entries were omitted.").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(height: state.issues.isEmpty ? 38 : 222)
+            Text("Checks runtime errors and fallbacks, not visual accuracy against the Windows original.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            HStack {
+                Text(feedback).font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Copy report") {
+                    let board = NSPasteboard.general
+                    board.clearContents()
+                    feedback = board.setString(report(), forType: .string)
+                        ? String(localized: "Report copied") : String(localized: "Could not copy report")
+                }
+                Button("Save report…", action: saveReport)
+            }
+        }
+        .padding(22)
+        .frame(width: 516)
+    }
+}
+
+private extension SceneDiagnostics.Kind {
+    var heading: String {
+        switch self {
+        case .error: return String(localized: "Confirmed failures")
+        case .warning: return String(localized: "Possible visual differences")
+        case .audio: return String(localized: "Audio capture")
+        }
+    }
+}
+
+private extension SceneDiagnostics.Code {
+    var message: String {
+        switch self {
+        case .sceneLoad: return String(localized: "The scene could not be loaded.")
+        case .firstFrameTimeout: return String(localized: "The first frame did not appear in time.")
+        case .gpuCommand: return String(localized: "Metal failed to execute a rendering command.")
+        case .imageLayer: return String(localized: "An image layer failed to load.")
+        case .textLayer: return String(localized: "A text layer failed to load.")
+        case .particle: return String(localized: "A particle system failed to load.")
+        case .particleChild: return String(localized: "A child particle system was skipped after a loading error.")
+        case .effect: return String(localized: "An effect failed to load.")
+        case .effectPass: return String(localized: "An effect pass failed to load.")
+        case .blendPass: return String(localized: "A layer blending pass could not be created.")
+        case .scriptCreate: return String(localized: "A layer script could not be created.")
+        case .scriptInit: return String(localized: "A script threw an exception during setup.")
+        case .scriptTick: return String(localized: "A script threw an exception during a frame update.")
+        case .scriptEvent: return String(localized: "A script failed while handling an event.")
+        case .scriptRead: return String(localized: "A script result could not be read.")
+        case .scriptProperties: return String(localized: "A script failed while applying wallpaper settings.")
+        case .scriptHost: return String(localized: "The script runtime could not configure scene layers.")
+        case .material: return String(localized: "A material shader failed. A fallback was requested.")
+        case .shaderTools: return String(localized: "Shader tools are unavailable. Simplified materials may look different.")
+        case .textureInput: return String(localized: "A texture input was unavailable. A default may be used.")
+        case .puppetMesh: return String(localized: "A deformation mesh failed to load. A flat image is used instead.")
+        case .puppetMotion: return String(localized: "Skeletal animation could not start. The mesh may stay still.")
+        case .clipping: return String(localized: "The original deformation mask could not be applied.")
+        case .particleMode: return String(localized: "An unknown child particle mode was treated as static.")
+        case .refraction: return String(localized: "A particle refraction operation failed.")
+        case .audioCapture: return String(localized: "System audio capture failed. Check the app’s recording permission.")
+        case .audioUnsupported: return String(localized: "System audio capture is not available on this macOS version.")
         }
     }
 }

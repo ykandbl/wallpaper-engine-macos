@@ -93,6 +93,7 @@ public enum WPEShaderPreprocessor {
         source = polyfillFloatAsBoolTernary(source)
 
         source = polyfillInputReservedWord(source)
+        source = polyfillActiveReservedWord(source)
 
         source = polyfillSpecConstantEndifMismatch(source)
 
@@ -1187,6 +1188,26 @@ public enum WPEShaderPreprocessor {
             iter = source.index(after: iter)
         }
         return output
+    }
+
+    /// Some WE shaders use 'active' as a local. glslang reserves the token.
+    /// Leave uniform metadata and unrelated identifiers intact.
+    static func polyfillActiveReservedWord(_ source: String) -> String {
+        guard source.contains("active") else { return source }
+        var name = "_we_active"
+        while source.contains(name) { name += "_" }
+        let pattern = #"(?s)/\*.*?\*/|//[^\r\n]*|"[^"\r\n]*"|\bactive\b"#
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return source }
+        let text = source as NSString
+        var result = ""
+        var start = 0
+        for match in re.matches(in: source, range: NSRange(location: 0, length: text.length))
+            where text.substring(with: match.range) == "active" {
+            result += text.substring(with: NSRange(location: start, length: match.range.location - start))
+            result += name
+            start = NSMaxRange(match.range)
+        }
+        return result + text.substring(from: start)
     }
 
     public static func polyfillInputReservedWord(_ source: String) -> String {

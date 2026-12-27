@@ -19,6 +19,8 @@ import CoreGraphics
 import ImageIO
 
 public final class SceneLoader {
+    private(set) var diagnostics = SceneDiagnostics()
+    private var diagnosticObjectID: Int?
 
     // MARK: - Public
 
@@ -52,10 +54,13 @@ public final class SceneLoader {
         engineAssetsURL: URL?,
         device: MTLDevice,
         qualityConfig: SceneQualityConfig = SceneQualityConfig(),
+        diagnostics: SceneDiagnostics = SceneDiagnostics(),
         isCancelled: @escaping () -> Bool = { false },
         progress: @escaping (Progress) -> Void
     ) throws -> WELoadedScene {
         let logger = Logger(subsystem: "org.openwallpaperengine.mac", category: "SceneLoader")
+        self.diagnostics = diagnostics
+        diagnosticObjectID = nil
         let checkCancellation = {
             if isCancelled() { throw CancellationError() }
         }
@@ -141,8 +146,9 @@ public final class SceneLoader {
         // 5. Load image objects
         // A controller can address other layers by name, including initially
         // invisible layers. Keep ordinary scenes on the static fast path.
-        let scriptedBones = sceneData.range(of: Data("getBoneIndex".utf8)) != nil
-            || sceneData.range(of: Data("setLocalBoneAngles".utf8)) != nil
+        let scriptedBones = ScriptTransformer.boneAPINames.contains {
+            sceneData.range(of: Data($0.utf8)) != nil
+        }
         let imageObjects = resolvedObjects.filter { $0.image != nil }
         let total = imageObjects.count
         var loadedObjects: [WELoadedObject] = []
@@ -170,6 +176,8 @@ public final class SceneLoader {
             }
 
             do {
+                diagnosticObjectID = obj.id
+                defer { diagnosticObjectID = nil }
                 let loaded = try loadImageObject(
                     obj, resolver: resolver, device: device,
                     projection: projection, transpiler: transpiler,
@@ -180,6 +188,7 @@ public final class SceneLoader {
                 )
                 loadedObjects.append(loaded)
             } catch {
+                diagnostics.record(.imageLayer, object: obj.id, reason: .classify(error))
                 logger.warning("Failed to load object \(obj.id) '\(obj.name ?? "")': \(error.localizedDescription)")
                 logger.info("[ObjLoadFilter] id=\(obj.id, privacy: .public) name=\"\(obj.name ?? "", privacy: .private)\" loadResult=failed(error=\(error.localizedDescription, privacy: .private)) skipReason=\"\(error.localizedDescription, privacy: .private)\"")
                 continue
@@ -212,6 +221,7 @@ public final class SceneLoader {
                     pendingScriptedTextStates.append(state)
                 }
             } catch {
+                diagnostics.record(.textLayer, object: obj.id, reason: .classify(error))
                 logger.warning("[TextObjDiag] Failed to load text object \(obj.id) '\(obj.name ?? "", privacy: .private)': \(error.localizedDescription, privacy: .private)")
             }
         }
@@ -292,6 +302,7 @@ public final class SceneLoader {
             parallaxSettings: parallaxSettings,
             generalSettings: scene.general.extras
         )
+        loadedScene.diagnostics = diagnostics
         loadedScene.soundDescriptors = soundDescriptors
         loadedScene.contentReader = reader
         loadedScene.pendingScriptedTextStates = pendingScriptedTextStates
@@ -306,10 +317,13 @@ public final class SceneLoader {
         let projectJsonURL = wallpaperURL.appendingPathComponent("project.json")
         if let projectData = try? Data(contentsOf: projectJsonURL),
            let projectJSON = try? JSONSerialization.jsonObject(with: projectData) as? [String: Any],
-           let general = projectJSON["general"] as? [String: Any],
-           let supportsAudio = general["supportsaudioprocessing"] as? Bool {
-            loadedScene.supportsAudioProcessing = supportsAudio
-            logger.info("[AudioVisDiag] supportsaudioprocessing=\(supportsAudio)")
+           let general = projectJSON["general"] as? [String: Any] {
+            if let supportsAudio = general["supportsaudioprocessing"] as? Bool {
+                loadedScene.supportsAudioProcessing = supportsAudio
+                logger.info("[AudioVisDiag] supportsaudioprocessing=\(supportsAudio)")
+            }
+            // Also available to the headless renderer, without the property panel.
+            loadedScene.scriptUserProperties = WEPropertyParser.parse(projectData: projectData)
         }
 
         try checkCancellation()
@@ -417,6 +431,7 @@ public final class SceneLoader {
                             layers: animationLayers, scriptDriven: scriptedBones
                         )
                     } catch {
+                        if !animationLayers.isEmpty { diagnostics.record(.puppetMotion, object: obj.id) }
                         animationFailure = error
                     }
                 }
@@ -445,6 +460,7 @@ public final class SceneLoader {
                     logger.info("[PuppetAnimationDiag] objId=\(obj.id, privacy: .public) path=\(puppetPath, privacy: .private) bones=\(mesh.rig?.bones.count ?? 0, privacy: .public) availableAnimations=\(String(describing: availableAnimationIDs), privacy: .public) selectedAnimations=\(String(describing: selectedAnimationIDs), privacy: .public) result=staticFallback reason=\(reason, privacy: .public)")
                 }
             } catch {
+                diagnostics.record(.puppetMesh, object: obj.id)
                 logger.error("[PuppetStaticMeshDiag] objId=\(obj.id, privacy: .public) path=\(puppetPath, privacy: .private) result=quadFallback error=\(String(describing: error), privacy: .private)")
             }
         } else if let puppetPath = model.puppet {
@@ -524,10 +540,12 @@ public final class SceneLoader {
                     blendModeOverride: materialBlendModeOverride
                 )
             } catch {
+                diagnostics.record(.material, object: obj.id, reason: .classify(error))
                 logger.error("WE shader failed for object \(obj.id): \(error.localizedDescription, privacy: .private). Using Tier 3 fallback.")
                 useFallback = true
             }
         } else if materialPasses.isEmpty {
+            diagnostics.record(.shaderTools)
             logger.info("Shader tools not available. Using Tier 3 fallback for object \(obj.id).")
             useFallback = true
         }
@@ -552,6 +570,7 @@ public final class SceneLoader {
                 puppetClippingMasks = clippingRuntime.clippingMasks
                 logger.info("[PuppetClippingDiag] objId=\(obj.id, privacy: .public) ranges=\(puppetIndexRanges.count, privacy: .public) masks=\(puppetClippingMasks.count, privacy: .public) result=active")
             } catch {
+                diagnostics.record(.clipping, object: obj.id)
                 logger.warning("[PuppetClippingDiag] objId=\(obj.id, privacy: .public) ranges=\(puppetMesh.indexRanges.count, privacy: .public) masks=\(puppetMesh.clippingMasks.count, privacy: .public) result=staticFallback error=\(String(describing: error), privacy: .private)")
             }
         }
@@ -665,6 +684,7 @@ public final class SceneLoader {
                 loadedEffects.append(injectedEffect)
                 logger.info("[BlendModeInjectDiag] objId=\(obj.id) name=\"\(obj.name ?? "", privacy: .private)\" colorBlendMode=\(obj.colorBlendMode) injectedAtIndex=\(loadedEffects.count - 1)")
             } catch {
+                diagnostics.record(.blendPass, object: obj.id, reason: .classify(error))
                 logger.error("[BlendModeInjectDiag] FAILED objId=\(obj.id) error=\"\(String(describing: error), privacy: .private)\"")
             }
         }
@@ -1455,6 +1475,7 @@ public final class SceneLoader {
 
         var result = WELoadedMaterialPass(
             pipelineState: pipelineState,
+            spriteTimeline: resolvedCombos["SPRITESHEET"] == 1 ? initialTextureLoad.spriteTimeline : nil,
             vertexLayout: vertexLayout,
             fragmentLayout: fragmentLayout,
             bindings: bindings,
@@ -1508,6 +1529,8 @@ public final class SceneLoader {
                 )
                 results.append(loaded)
             } catch {
+                diagnostics.record(.effect, object: diagnosticObjectID,
+                                   effect: sceneEffect.id, reason: .classify(error))
                 logger.warning(
                     "Effect '\(sceneEffect.name ?? effectFile, privacy: .private)' file='\(effectFile, privacy: .public)' load failed: \(String(reflecting: error), privacy: .private). Skipping."
                 )
@@ -1562,11 +1585,17 @@ public final class SceneLoader {
                         sceneEffectPass: sceneEffect.passes?[safe: materialPassIdx],
                         resolver: resolver, device: device,
                         transpiler: transpiler, logger: logger,
+                        outputFormat: effectDoc.fbos?.first(where: { $0.name == effectPass.target })?.isSignedRG == true
+                            ? .rg16Float : .bgra8Unorm,
                         effectPassTarget: effectPass.target,
                         effectPassBind: effectPass.bind?.map { (name: $0.name, index: $0.index) } ?? []
                     )
                     loadedPasses.append(loaded)
                 } catch {
+                    // A failed pass must not shift later per-pass script bindings.
+                    materialPassIdx += 1
+                    diagnostics.record(.effectPass, object: diagnosticObjectID, pass: materialPassIdx,
+                                       effect: sceneEffect.id, reason: .classify(error))
                     logger.warning("[EffectLoad]   pass \(materialPassIdx, privacy: .public) FAILED: material='\(materialPath, privacy: .private)' error=\(String(describing: error), privacy: .private)")
                     continue
                 }
@@ -1580,7 +1609,7 @@ public final class SceneLoader {
         // Mirrors catsout/wallpaper-scene-renderer/src/wpscene/WPImageObject.h:39-40.
         // Empty for single-pass effects (shake / waterwaves).
         let loadedFbos: [WELoadedEffectFbo] = (effectDoc.fbos ?? []).map { fbo in
-            WELoadedEffectFbo(name: fbo.name, scale: max(1, fbo.scale), format: fbo.format)
+            WELoadedEffectFbo(name: fbo.name, scale: max(1, fbo.scale), format: fbo.format, fit: fbo.fit, unique: fbo.unique)
         }
 
         let passesWithTarget = loadedPasses.filter { $0.target?.isEmpty == false }.count
@@ -1592,6 +1621,8 @@ public final class SceneLoader {
             passes: loadedPasses,
             visible: sceneEffect.visible,
             fbos: loadedFbos,
+            supportsSignedFeedback: effectDoc.supportsSignedFeedback
+                && loadedPasses.count == effectDoc.passes?.count,
             // scene-user-property-visible-binding-fix Phase 1 — Commit 1
             // HONEST FLAG paired with WESceneObject.visibleUserPropertyName.
             // Forwards the user-property name retained at WESceneEffect
@@ -1610,6 +1641,7 @@ public final class SceneLoader {
         device: MTLDevice,
         transpiler: ShaderTranspiler,
         logger: Logger,
+        outputFormat: MTLPixelFormat = .bgra8Unorm,
         effectPassTarget: String? = nil,
         effectPassBind: [(name: String, index: Int)] = []
     ) throws -> WELoadedEffectPass {
@@ -1717,7 +1749,7 @@ public final class SceneLoader {
         let pipelineDesc = MTLRenderPipelineDescriptor()
         pipelineDesc.vertexFunction = vertFunc
         pipelineDesc.fragmentFunction = fragFunc
-        pipelineDesc.colorAttachments[0].pixelFormat = .bgra8Unorm
+        pipelineDesc.colorAttachments[0].pixelFormat = outputFormat
 
         // Mirrors kde-wallpaper-plugin-ref SceneImageEffectLayer::ResolveEffect —
         // effect passes use BlendMode::Normal which in KDE ref means src=ONE, dst=ZERO
@@ -2260,6 +2292,7 @@ public final class SceneLoader {
     ) -> (
         textures: [MTLTexture?],
         spritesheets: [WETextureSpritesheet?],
+        spriteTimeline: WESpriteTimeline?,
         flags: [WETextureFlags?],
         flowMaskBounds: [Int: WETexturePixelBounds],
         opacityMaskBounds: [Int: WETexturePixelBounds],
@@ -2267,6 +2300,7 @@ public final class SceneLoader {
     ) {
         var textures: [MTLTexture?] = []
         var spritesheets: [WETextureSpritesheet?] = []
+        var spriteTimeline: WESpriteTimeline?
         var flags: [WETextureFlags?] = []
         var flowMaskBounds: [Int: WETexturePixelBounds] = [:]
         var opacityMaskBounds: [Int: WETexturePixelBounds] = [:]
@@ -2297,6 +2331,7 @@ public final class SceneLoader {
                     )
                 textures.append(texture)
                 spritesheets.append(decoded.spritesheet)
+                if slot == 0 { spriteTimeline = decoded.spriteTimeline }
                 flags.append(decoded.flags)
                 if let videoPlayer {
                     videoTexturesBySlot[slot] = videoPlayer
@@ -2317,6 +2352,11 @@ public final class SceneLoader {
                     )
                 }
             } catch {
+                // A sampler default may still supply this input. Do not call it
+                // a missing visible layer, or report runtime render targets as files.
+                if !name.hasPrefix("_rt_"), let id = diagnosticObjectID {
+                    diagnostics.record(.textureInput, object: id)
+                }
                 logger.warning("Texture load failed for '\(name)': \(String(describing: error))")
                 textures.append(nil)
                 spritesheets.append(nil)
@@ -2326,6 +2366,7 @@ public final class SceneLoader {
         return (
             textures,
             spritesheets,
+            spriteTimeline,
             flags,
             flowMaskBounds,
             opacityMaskBounds,

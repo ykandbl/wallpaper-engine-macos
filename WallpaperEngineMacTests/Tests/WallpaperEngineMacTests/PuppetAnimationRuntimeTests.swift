@@ -321,6 +321,113 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         XCTAssertEqual(a.skinMatrices[1].columns.0.x, 0, accuracy: 0.0001)
     }
 
+    private func twoClips(padding: Int, secondID: Int32) throws -> Data {
+        var data = makeAnimatedMDLV23()
+        let header = try XCTUnwrap(data.range(of: Data("MDLA0006\0".utf8)))
+        let count = header.upperBound + 4
+        data[count] = 2
+        let rest = data.suffix(from: count + 8)
+        data.append(Data(repeating: 0, count: padding))
+        append(secondID, to: &data)
+        data.append(rest)
+        return data
+    }
+
+    func testBytePaddedClipsRetainIDsAndRejectTruncation() throws {
+        for (padding, id) in [(31, Int32(201)), (32, 256), (0, 7 + 1)] {
+            let data = try twoClips(padding: padding, secondID: id)
+            let parsed = try WEPuppetStaticMeshParser.parse(data)
+            XCTAssertEqual(parsed.rig?.animations.map(\.id), [7, Int(id)])
+            XCTAssertNil(try WEPuppetStaticMeshParser.parse(Data(data.dropLast(17))).rig)
+        }
+    }
+
+    func testAdditiveBlendLayersDoNotDiluteMainTrack() throws {
+        let mesh = try WEPuppetStaticMeshParser.parse(twoClips(padding: 31, secondID: 201))
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [
+            .init(animation: .int(7)), .init(animation: .int(201), additive: true)
+        ], scriptDriven: true)
+        rig.setLayerBlend(1, 0.5)
+        rig.prepareScriptPose(deltaTime: 0.25, overrides: [:])
+        XCTAssertEqual(rig.localPose(0).origin.x, 1.5, accuracy: 0.0001)
+        XCTAssertEqual(rig.advance(deltaTime: 0.25)[0].x, 1.5, accuracy: 0.0001)
+        rig.setLayerBlend(1, 0)
+        rig.prepareScriptPose(deltaTime: 0, overrides: [:])
+        XCTAssertEqual(rig.localPose(0).origin.x, 1, accuracy: 0.0001)
+    }
+
+    func testScriptReadsFreshClipAndDoesNotAccumulateOffsets() throws {
+        let engine = ScriptEngine()
+        let mesh = try WEPuppetStaticMeshParser.parse(makeAnimatedMDLV23())
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [.init(animation: .int(7))], scriptDriven: true)
+        let size = SIMD2<Float>(640, 480)
+        let seed: [String: Any] = ["id": 4, "name": "rig"]
+        engine.configureSceneLayers([seed], canvasSize: size)
+        engine.configureScriptBones([(4, rig)])
+        let handle = engine.createPropertyScript(
+            source: #"""
+            export function update(v) {
+                const p = thisLayer;
+                if (p.getBoneCount() !== 1 || p.getAnimationLayerCount() !== 1) return false;
+                const o = p.getLocalBoneOrigin(0);
+                o.x += 5;
+                p.setLocalBoneOrigin(0, o);
+                p.setLocalBoneOrigin(0, {x:1e70, y:0, z:0});
+                p.setLocalBoneOrigin(-1, o);
+                p.getAnimationLayer(0).blend = 0.5;
+                return true;
+            }
+            """#, scriptProperties: [:], initialValue: true, layerSeed: seed, canvasSize: size, property: .visible
+        )
+        for i in 0..<3 {
+            engine.prepareScriptBones(deltaTime: i == 0 ? 0.25 : 0, overrides: [:])
+            engine.tickLayer(handle: handle, time: Double(i), deltaTime: 0.02, fps: 50)
+            engine.applyScriptBones()
+            XCTAssertEqual(rig.advance(deltaTime: 0.25)[0].x, i == 0 ? 6 : 5.5, accuracy: 0.0001)
+        }
+    }
+
+    func testSignedFeedbackRequiresSeparateTargetsAndAComposite() throws {
+        let a = WEEffectFbo(name: "A", format: "rg1616f", fit: 1280, unique: true)
+        let b = WEEffectFbo(name: "B", format: "rg1616f", fit: 1280, unique: true)
+        var doc = WEEffectDocument(passes: [
+            .init(material: "force", target: "A", bind: [.init(name: "B", index: 0)]),
+            .init(material: "step", target: "B", bind: [.init(name: "A", index: 0)]),
+            .init(material: "mix", bind: [.init(name: "previous", index: 0), .init(name: "B", index: 3)])
+        ], fbos: [a, b])
+        XCTAssertTrue(doc.supportsSignedFeedback)
+        XCTAssertEqual(a.fittedSize(width: 3968, height: 2232)?.height, 720)
+        XCTAssertEqual(a.fittedSize(width: 900, height: 1600)?.width, 720)
+        XCTAssertNil(WEEffectFbo(name: "F", format: "rg1616f", fit: Int.max).fittedSize(width: 1, height: 1))
+        let encoded = try JSONEncoder().encode(doc)
+        XCTAssertTrue(try JSONDecoder().decode(WEEffectDocument.self, from: encoded).supportsSignedFeedback)
+        doc.passes?[0].target = "B"
+        XCTAssertFalse(doc.supportsSignedFeedback)
+        doc.passes?[0].target = "A"
+        doc.passes?.removeLast()
+        XCTAssertFalse(doc.supportsSignedFeedback)
+    }
+
+    func testShaderActiveRenamePreservesLongerNamesAndMetadata() {
+        let source = "float active=1.; float _we_active=active; // active\nfloat inactive=0.;"
+        let result = WPEShaderPreprocessor.polyfillActiveReservedWord(source)
+        XCTAssertEqual(result, "float _we_active_=1.; float _we_active=_we_active_; // active\nfloat inactive=0.;")
+    }
+
+    func testTimelineAllowsRepeatedCellsAndUnevenHoldTimes() throws {
+        func key(_ end: Float, _ row: Float) -> WESpriteTimeline.Key {
+            .init(end: end, origin: SIMD2(0,row/3), axes: SIMD4(1,0,0,1.0/3))
+        }
+        let sheet = try XCTUnwrap(WESpriteTimeline([key(5,0),key(5.1,1),key(5.2,2),key(5.3,1)]))
+        XCTAssertEqual(sheet.key(at: 4.99).origin.y, 0)
+        XCTAssertEqual(sheet.key(at: 5.15).origin.y, 2.0/3, accuracy: 0.0001)
+        XCTAssertEqual(sheet.key(at: 5.25).origin.y, 1.0/3, accuracy: 0.0001)
+        XCTAssertEqual(sheet.key(at: 5.31).origin.y, 0)
+        XCTAssertNil(WESpriteTimeline([key(1,0), key(2,1)]), "Do not auto-cycle a script-selected two-state clock")
+        XCTAssertNil(WESpriteTimeline([key(1,0), key(0.5,1), key(2,0)]))
+        XCTAssertNil(WESpriteTimeline([key(1,0), key(2,3)]))
+    }
+
     private func makeAnimatedMDLV23(
         meshExtension: Data? = nil,
         modelHeader: String = "MDLV0023",

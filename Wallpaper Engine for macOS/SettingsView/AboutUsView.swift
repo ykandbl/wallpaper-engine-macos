@@ -1,50 +1,56 @@
-//
-//  AboutUsView.swift
-//  Wallpaper Engine for macOS
-//
-//  Created by Haren on 2023/6/5.
-//
-
 import SwiftUI
 
 extension AppDelegate {
-    @objc func showAboutUs() {
-        let window = NSWindow()
-        window.styleMask = [.closable, .titled]
-        window.isReleasedWhenClosed = false
-        window.title = ""
-        window.contentView = NSHostingView(rootView: AboutUsView())
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-    }
+    @MainActor @objc func showAboutUs() { presentSettings(.updates) }
 }
 
+@MainActor
 struct AboutUsView: View {
+    @Binding var automatic: Bool
+    @ObservedObject private var updates = UpdateService.shared
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(version) (\(build))"
+    }
+
     var body: some View {
-        VStack(spacing: 50) {
-            HStack {
-                Image(nsImage: NSImage(named: "AppIcon")!)
-                Divider().frame(maxHeight: 100)
-                VStack(alignment: .leading) {
-                    Text("Wallpaper Engine").bold().font(.title)
-                    Text("Native scene renderer · Community project").font(.footnote)
+        Form {
+            Section {
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 66, height: 66)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: "Wallpaper Engine").font(.title2.bold())
+                        Text("Native scene renderer · Community project")
+                        Text(verbatim: version).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    }
                 }
             }
-            VStack(spacing: 20) {
-                Text("version: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as! String)")
+            Section("Software Updates") {
+                Toggle("Automatically check for updates", isOn: $automatic).disabled(!updates.ready)
                 HStack {
-                    Text("Earlier player by")
+                    if updates.checking { ProgressView().controlSize(.small) }
+                    if let date = updates.lastCheck {
+                        VStack(alignment: .leading) {
+                            Text("Last checked").font(.caption).foregroundStyle(.secondary)
+                            Text(date, format: .dateTime.year().month().day().hour().minute())
+                        }
+                    } else { Text("Not checked yet").foregroundStyle(.secondary) }
+                    Spacer()
+                    Button("Check for Updates…") { updates.checkForUpdates() }
+                        .disabled(!updates.ready || !updates.canCheck || updates.checking)
+                }
+                if let message = updates.message { Text(message).foregroundStyle(.secondary) }
+                Link("View Releases", destination: UpdateService.releases)
+            }
+            Section {
+                Link("Project on GitHub", destination: UpdateService.releases.deletingLastPathComponent())
+                LabeledContent("Earlier player by") {
                     Link("@haren724", destination: URL(string: "https://github.com/haren724/wallpaper-player-mac")!)
                 }
-                .font(.footnote)
             }
-        }
-        .frame(width: 480, height: 300)
-    }
-}
-
-struct AboutUsView_Previews: PreviewProvider {
-    static var previews: some View {
-        AboutUsView()
+        }.formStyle(.grouped)
     }
 }

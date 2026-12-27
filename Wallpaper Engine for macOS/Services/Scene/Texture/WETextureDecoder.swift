@@ -85,6 +85,7 @@ public struct WETextureImage: Equatable, Sendable {
     /// Spritesheet animation metadata, parsed from TEXS section if present.
     /// nil if texture is not animated.
     public let spritesheet: WETextureSpritesheet?
+    public let spriteTimeline: WESpriteTimeline?
 
     public init(
         textureWidth: Int, textureHeight: Int,
@@ -95,7 +96,8 @@ public struct WETextureImage: Equatable, Sendable {
         freeImageFormat: WEFreeImageFormat = .unknown,
         isVideo: Bool = false,
         mipmaps: [WETextureMipmap],
-        spritesheet: WETextureSpritesheet? = nil
+        spritesheet: WETextureSpritesheet? = nil,
+        spriteTimeline: WESpriteTimeline? = nil
     ) {
         self.textureWidth = textureWidth
         self.textureHeight = textureHeight
@@ -108,6 +110,7 @@ public struct WETextureImage: Equatable, Sendable {
         self.isVideo = isVideo
         self.mipmaps = mipmaps
         self.spritesheet = spritesheet
+        self.spriteTimeline = spriteTimeline
     }
 }
 
@@ -138,6 +141,45 @@ public struct WETexturePixelBounds: Equatable, Sendable {
         self.maxY = maxY
         self.textureWidth = textureWidth
         self.textureHeight = textureHeight
+    }
+}
+
+/// Timed sprite keys can reuse atlas cells (for instance open/half/blink/half).
+/// A regular particle grid cannot represent this order or the hold times.
+public struct WESpriteTimeline: Equatable, Sendable {
+    struct Key: Equatable, Sendable {
+        let end: Float
+        let origin: SIMD2<Float>
+        let axes: SIMD4<Float>
+    }
+    let keys: [Key]
+    init?(_ keys: [Key]) {
+        guard keys.count > 1 else { return nil }
+        // Only auto-play timelines with revisited cells. A regular grid can be
+        // a script-selected display (for example an AM/PM indicator).
+        var previous: Float = 0
+        var cells = Set<SIMD2<Float>>()
+        for key in keys {
+            guard key.end.isFinite, key.end > previous,
+                  key.axes.x > 0, key.axes.w > 0, key.axes.y == 0, key.axes.z == 0,
+                  key.origin.x >= 0, key.origin.y >= 0,
+                  key.origin.x + key.axes.x <= 1.00001, key.origin.y + key.axes.w <= 1.00001
+            else { return nil }
+            cells.insert(key.origin)
+            previous = key.end
+        }
+        guard cells.count > 1, cells.count < keys.count else { return nil }
+        self.keys = keys
+    }
+
+    func key(at time: Float) -> Key {
+        let t = time.isFinite ? max(time, 0).truncatingRemainder(dividingBy: keys[keys.count - 1].end) : 0
+        var lo = 0, hi = keys.count - 1
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if t < keys[mid].end { hi = mid } else { lo = mid + 1 }
+        }
+        return keys[lo]
     }
 }
 
@@ -520,6 +562,7 @@ public enum WETextureDecoder {
         // Only present when isGif flag is set. Format documented in
         // linux-wallpaperengine-ref TextureParser::parseAnimations.
         var spritesheet: WETextureSpritesheet? = nil
+        var spriteTimeline: WESpriteTimeline?
         if flags.contains(.isGif) && cursor + 9 <= total {
             let texsMagic = try readFixedString(9)
             let animVersion: WEAnimatedVersion?
@@ -545,6 +588,7 @@ public enum WETextureDecoder {
                 }
 
                 var totalDuration: Float = 0
+                var timedKeys: [WESpriteTimeline.Key] = []
                 var firstFrameWidth: Float = 0
                 var firstFrameHeight: Float = 0
 
@@ -566,15 +610,19 @@ public enum WETextureDecoder {
                         }
                     } else {
                         // TEXS0002/0003: float fields
-                        _ = try readUInt32()                    // frameNumber
+                        let page = try readUInt32()
                         let frametime = try readFloat()
-                        _ = try readFloat()                     // x
-                        _ = try readFloat()                     // y
-                        let width1 = try readFloat()
-                        _ = try readFloat()                     // width2
-                        _ = try readFloat()                     // height2
-                        let height1 = try readFloat()
+                        let x = try readFloat(), y = try readFloat()
+                        let width1 = try readFloat(), width2 = try readFloat()
+                        let height2 = try readFloat(), height1 = try readFloat()
                         totalDuration += frametime
+                        if page == 0, texW > 0, texH > 0 {
+                            let w = Float(texW), h = Float(texH)
+                            timedKeys.append(.init(
+                                end: totalDuration, origin: SIMD2(x / w, y / h),
+                                axes: SIMD4(width1 / w, width2 / h, height2 / w, height1 / h)
+                            ))
+                        }
                         if frameIdx == 0 {
                             firstFrameWidth = width1
                             firstFrameHeight = height1
@@ -582,6 +630,7 @@ public enum WETextureDecoder {
                     }
                 }
 
+                if timedKeys.count == frameCount { spriteTimeline = WESpriteTimeline(timedKeys) }
                 // Compute spritesheet grid from texture dimensions and first frame size
                 if firstFrameWidth > 0 && firstFrameHeight > 0 && texW > 0 && texH > 0 {
                     let cols = Int((Float(texW) / firstFrameWidth).rounded())
@@ -612,7 +661,8 @@ public enum WETextureDecoder {
             freeImageFormat: parsedFIF,
             isVideo: isVideo,
             mipmaps: allMipmaps,
-            spritesheet: spritesheet
+            spritesheet: spritesheet,
+            spriteTimeline: spriteTimeline
         )
     }
 

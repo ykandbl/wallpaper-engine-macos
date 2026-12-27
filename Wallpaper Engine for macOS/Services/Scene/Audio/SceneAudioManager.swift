@@ -96,6 +96,10 @@ public final class SceneAudioManager {
         streams.first(where: { $0.descriptor.objectName == name })?.pause()
     }
 
+    public func stopSound(named name: String) {
+        streams.first(where: { $0.descriptor.objectName == name })?.stop()
+    }
+
     /// Applies live project-property values to user-bound sound volumes.
     public func applyUserPropertyOverrides(
         _ overrides: [String: WESceneSettingValue]

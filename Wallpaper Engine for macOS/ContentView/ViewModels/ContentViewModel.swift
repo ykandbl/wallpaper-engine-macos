@@ -53,6 +53,71 @@ class ContentViewModel: ObservableObject, DropDelegate {
     @Published var hoveredWallpaper: WEWallpaper?
     
     @Published var isUnsubscribeConfirming = false
+    @Published var removalError: String?
+    @Published private(set) var workshopDetailPath: String?
+
+    func showsWorkshopDetails(for wallpaper: WEWallpaper) -> Bool {
+        wallpaper.project != .invalid &&
+            workshopDetailPath == wallpaper.wallpaperDirectory.standardizedFileURL.path
+    }
+
+    func toggleWorkshopDetails(for wallpaper: WEWallpaper) {
+        guard wallpaper.project != .invalid else { return }
+        workshopDetailPath = showsWorkshopDetails(for: wallpaper)
+            ? nil : wallpaper.wallpaperDirectory.standardizedFileURL.path
+    }
+
+    @MainActor
+    func applyWorkshopWallpaper(_ wallpaper: WEWallpaper, player: WallpaperViewModel) {
+        let path = wallpaper.wallpaperDirectory.standardizedFileURL.path
+        player.nextCurrentWallpaper = wallpaper
+        if player.currentWallpaper.wallpaperDirectory.standardizedFileURL.path == path {
+            workshopDetailPath = path
+        }
+        // Mark the tile as installed immediately, even on a large library.
+        if !wallpapers.contains(where: { $0.wallpaperDirectory.standardizedFileURL.path == path }) {
+            wallpapers.append(wallpaper)
+        }
+        refresh()
+    }
+
+    func confirmRemoval(of wallpaper: WEWallpaper) {
+        hoveredWallpaper = wallpaper
+        isUnsubscribeConfirming = true
+    }
+
+    @MainActor
+    func removeWallpaper(_ wallpaper: WEWallpaper, toTrash: Bool, player: WallpaperViewModel) async {
+        let url = wallpaper.wallpaperDirectory.standardizedFileURL
+        let root = WallpaperLibrary.directoryURL.standardizedFileURL
+        hoveredWallpaper = nil
+        do {
+            guard url.isFileURL, url.deletingLastPathComponent().path == root.path,
+                  !url.lastPathComponent.hasPrefix(".") else { throw CocoaError(.fileWriteNoPermission) }
+            try await Task.detached(priority: .userInitiated) {
+                let fm = FileManager.default
+                do {
+                    if toTrash {
+                        try fm.trashItem(at: url, resultingItemURL: nil)
+                    } else {
+                        try fm.removeItem(at: url)
+                    }
+                } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+                    // Another window may already have removed this item.
+                }
+            }.value
+            // Neither URL directory hints nor a previous in-flight scan may
+            // leave an already deleted item selected or visible in the grid.
+            wallpapers.removeAll { $0.wallpaperDirectory.standardizedFileURL.path == url.path }
+            if player.currentWallpaper.wallpaperDirectory.standardizedFileURL.path == url.path {
+                player.currentWallpaper = .empty
+            }
+            if workshopDetailPath == url.path { workshopDetailPath = nil }
+            refresh()
+        } catch {
+            removalError = error.localizedDescription
+        }
+    }
     
     @Published var searchText = ""
     @Published var isWallpaperSearchRequested = false

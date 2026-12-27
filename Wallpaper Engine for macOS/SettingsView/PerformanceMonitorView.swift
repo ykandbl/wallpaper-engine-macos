@@ -19,8 +19,6 @@ struct PerformanceMonitorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             // MARK: - Metric Cards
-            Text("性能监控")
-                .font(.headline)
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 MetricCard(
@@ -84,7 +82,7 @@ struct PerformanceMonitorView: View {
             }) {
                 HStack {
                     Image(systemName: "macwindow.on.rectangle")
-                    Text("显示悬浮窗")
+                    Text(monitor.floatingVisible ? LocalizedStringKey("Hide Floating Window") : LocalizedStringKey("Show Floating Window"))
                 }
             }
             .buttonStyle(.bordered)
@@ -97,7 +95,7 @@ struct PerformanceMonitorView: View {
 
 /// A single metric display card with icon, title, value, and unit.
 private struct MetricCard: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     let unit: String
     let icon: String

@@ -54,6 +54,35 @@ public struct WEEffectDocument: Codable, Equatable, Sendable {
     }
 }
 
+extension WEEffectDocument {
+    /// A closed pair of persistent signed fields, followed by a composite
+    /// which samples the unmodified image and the last field. Never opt an
+    /// arbitrary multi-pass graph into this path or sample the current target.
+    var supportsSignedFeedback: Bool {
+        guard let fbos, fbos.count == 2, let passes, passes.count >= 3,
+              let final = passes.last, final.target?.isEmpty != false,
+              let bindings = final.bind, bindings.count == 2,
+              fbos.allSatisfy({ $0.isSignedRG && $0.unique && (1...8192).contains($0.fit ?? 0) }),
+              fbos[0].fit == fbos[1].fit,
+              passes.allSatisfy({ $0.material?.isEmpty == false }) else { return false }
+        let names = Set(fbos.map(\.name))
+        guard names.count == 2, !names.contains("previous"), !names.contains("") else { return false }
+        var last: String?
+        var firstInput: String?
+        for pass in passes.dropLast() {
+            guard let target = pass.target, names.contains(target),
+                  let inputs = pass.bind, inputs.count == 1, let input = inputs.first,
+                  input.index == 0, input.name != target, names.contains(input.name),
+                  last == nil || input.name == last else { return false }
+            if firstInput == nil { firstInput = input.name }
+            last = target
+        }
+        return last == firstInput
+            && bindings.contains { $0.name == "previous" && $0.index == 0 }
+            && bindings.contains { $0.name == last && (1..<16).contains($0.index) }
+    }
+}
+
 /// Effect pass declaration, parsed from `passes[i]` of effect.json.
 ///
 /// `target` and `bind` drive multi-pass effect FBO topology — the renderer
@@ -99,19 +128,30 @@ public struct WEEffectPass: Codable, Equatable, Sendable {
 public struct WEEffectFbo: Codable, Equatable, Sendable {
     public var name: String
     public var scale: Int
-    /// Pixel format hint (e.g. "rgba_backbuffer"). Currently unused by the
-    /// renderer — all named FBOs are allocated as bgra8Unorm. Reserved for
-    /// future format-aware allocation.
     public var format: String?
+    /// Long edge in texels for fixed-resolution simulation buffers.
+    public var fit: Int?
+    public var unique: Bool
 
-    public init(name: String, scale: Int = 1, format: String? = nil) {
+    public var isSignedRG: Bool { format?.lowercased() == "rg1616f" }
+
+    public func fittedSize(width: Int, height: Int) -> (width: Int, height: Int)? {
+        guard isSignedRG, let fit, (1...8192).contains(fit), width > 0, height > 0 else { return nil }
+        let factor = Double(fit) / Double(max(width, height))
+        return (max(1, Int((Double(width) * factor).rounded())),
+                max(1, Int((Double(height) * factor).rounded())))
+    }
+
+    public init(name: String, scale: Int = 1, format: String? = nil, fit: Int? = nil, unique: Bool = false) {
         self.name = name
         self.scale = scale
         self.format = format
+        self.fit = fit
+        self.unique = unique
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, scale, format
+        case name, scale, format, fit, unique
     }
 
     public init(from decoder: Decoder) throws {
@@ -119,6 +159,8 @@ public struct WEEffectFbo: Codable, Equatable, Sendable {
         name = try container.decode(String.self, forKey: .name)
         scale = try container.decodeIfPresent(Int.self, forKey: .scale) ?? 1
         format = try container.decodeIfPresent(String.self, forKey: .format)
+        fit = try? container.decode(Int.self, forKey: .fit)
+        unique = (try? container.decode(Bool.self, forKey: .unique)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -126,6 +168,8 @@ public struct WEEffectFbo: Codable, Equatable, Sendable {
         try container.encode(name, forKey: .name)
         try container.encode(scale, forKey: .scale)
         try container.encodeIfPresent(format, forKey: .format)
+        try container.encodeIfPresent(fit, forKey: .fit)
+        if unique { try container.encode(true, forKey: .unique) }
     }
 }
 

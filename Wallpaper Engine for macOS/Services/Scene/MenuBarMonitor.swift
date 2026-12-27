@@ -90,6 +90,8 @@ public final class MenuBarMonitor {
         pop.behavior = .transient
         let hostingController = NSHostingController(
             rootView: MenuBarPopoverView(monitor: monitor)
+                .onAppear { [weak monitor] in monitor?.menuVisible = true }
+                .onDisappear { [weak monitor] in monitor?.menuVisible = false }
         )
         // Let the hosting controller determine its own preferred size.
         hostingController.sizingOptions = .preferredContentSize

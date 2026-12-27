@@ -375,3 +375,97 @@ struct WorkshopConsole {
         return nil
     }
 }
+
+/// Information tied to one public Workshop item, independent of Steam sign-in.
+struct WorkshopAttribution: Equatable, Sendable {
+    let author: String?
+    let avatar: URL?
+    let stars: Int?
+    let votes: Int?
+
+    static func itemID(declared: String?, link: String?, folder: String) -> String? {
+        if let declared, let id = WorkshopItem.parseID(declared) { return id }
+        if let link, let id = WorkshopItem.parseID(link) { return id }
+        return WorkshopItem.parseID(folder)
+    }
+
+    static func decode(_ data: Data, id: String) -> Self? {
+        guard WorkshopItem.parseID(id) == id, data.count <= 4_000_000,
+              let html = String(data: data, encoding: .utf8),
+              !html.localizedCaseInsensitiveContains("<!ENTITY"),
+              html.contains("var publishedfileid = '" + id + "';"),
+              let doc = try? XMLDocument(data: data, options: [.documentTidyHTML, .nodeLoadExternalEntitiesNever])
+        else { return nil }
+        func first(_ node: XMLNode, _ path: String) -> XMLNode? {
+            try? node.nodes(forXPath: path).first
+        }
+        func text(_ node: XMLNode, _ path: String) -> String? {
+            guard let value = first(node, path)?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !value.isEmpty else { return nil }
+            return value
+        }
+        guard first(doc, "//a[@href='https://steamcommunity.com/app/431960/workshop/']") != nil else { return nil }
+        let creator = first(doc, "(//div[@class='creatorsBlock']//div[@data-miniprofile])[1]")
+        let author = creator.flatMap { text($0, ".//div[@class='friendBlockContent']/text()[1]") }
+        var avatar: URL?
+        if let creator, author != nil,
+           let src = text(creator, ".//div[contains(concat(' ',normalize-space(@class),' '),' playerAvatar ')]/img/@src"),
+           let url = URL(string: src), url.scheme == "https",
+           ["avatars.steamstatic.com","avatars.akamai.steamstatic.com","avatars.fastly.steamstatic.com",
+            "avatars.cloudflare.steamstatic.com","avatars.steamusercontent.com"].contains(url.host),
+           url.user == nil, url.password == nil, url.port == nil,
+           url.path.range(of: #"^/[a-fA-F0-9]{40}(_medium|_full)?\.jpg$"#, options: .regularExpression) != nil {
+            avatar = url
+        }
+        // Use Steam's displayed star asset, not the age tag or a guessed vote ratio.
+        var stars: Int?
+        var votes: Int?
+        if let rating = first(doc, "//div[@class='ratingSection']"),
+           let src = text(rating, ".//div[@class='fileRatingDetails']/img/@src"),
+           let asset = URL(string: src)?.lastPathComponent,
+           let value = (1...5).first(where: { asset == "\($0)-star_large.png" }) {
+            stars = value
+            if let label = text(rating, ".//div[@class='numRatings']"),
+               let count = Int(label.prefix { $0.isNumber || $0 == "," }.filter(\.isNumber)), count > 0 {
+                votes = count
+            }
+        }
+        guard author != nil || stars != nil else { return nil }
+        return Self(author: author.map { String($0.prefix(128)) }, avatar: avatar, stars: stars, votes: votes)
+    }
+}
+
+/// Fetch only the visible selection. Keep the cache in memory, never in project.json.
+actor WorkshopAttributionStore {
+    static let shared = WorkshopAttributionStore()
+    private var recent: [String: (until: Date, value: WorkshopAttribution?)] = [:]
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 12
+        return URLSession(configuration: config)
+    }()
+
+    func lookup(_ id: String) async -> WorkshopAttribution? {
+        guard WorkshopItem.parseID(id) == id,
+              let url = URL(string: "https://steamcommunity.com/sharedfiles/filedetails/?id=\(id)&l=english")
+        else { return nil }
+        if let hit = recent[id], hit.until > Date() { return hit.value }
+        do {
+            let (data, response) = try await session.data(from: url)
+            try Task.checkCancellation()
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  let target = http.url, WorkshopItem.parseID(target.absoluteString) == id else { return nil }
+            let value = WorkshopAttribution.decode(data, id: id)
+            if recent.count >= 100, let oldest = recent.min(by: { $0.value.until < $1.value.until }) {
+                recent.removeValue(forKey: oldest.key)
+            }
+            recent[id] = (Date().addingTimeInterval(value == nil ? 60 : 900), value)
+            return value
+        } catch {
+            return nil
+        }
+    }
+}

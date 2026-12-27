@@ -43,6 +43,7 @@ public struct WECameraParallaxSettings {
 // MARK: - WELoadedScene
 
 public final class WELoadedScene {
+    var diagnostics = SceneDiagnostics()
     /// Camera parameters from scene.json.
     public let camera: WESceneCamera
     /// Orthographic projection dimensions.
@@ -128,6 +129,7 @@ public final class WELoadedScene {
     /// During a live handoff two scenes briefly render concurrently, so each
     /// scene owns a separate JSContext instead of sharing the process singleton.
     var scriptEngine: ScriptEngine?
+    var scriptUserProperties: [WEPropertyDescriptor] = []
 
     /// Script descriptors prepared by the background loader. They are consumed
     /// exactly once on that serial loader before MainActor receives the scene.

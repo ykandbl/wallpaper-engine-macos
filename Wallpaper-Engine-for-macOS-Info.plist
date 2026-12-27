@@ -4,5 +4,27 @@
 <dict>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Wallpaper Engine uses the system audio spectrum to animate audio-reactive scene wallpapers. Audio is processed in memory and is not saved.</string>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/ykandbl/wallpaper-engine-macos/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>KZIGLDfaxwmfYapwBBPTypWRSasuEWRFnmt9q0fmVjc=</string>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUSignedFeedFailureExpirationInterval</key>
+	<integer>0</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

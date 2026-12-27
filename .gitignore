@@ -42,3 +42,9 @@ workshop/
 *.mp4
 *.mov
 *.webm
+
+# Private Sparkle signing material and generated release metadata
+signing-private/
+*.ed25519
+sparkle-ed25519.key
+appcast.xml

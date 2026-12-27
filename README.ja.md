@@ -129,6 +129,8 @@ scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine
 scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine.app"
 ```
 
+アプリは毎日アップデートを確認します。「設定 → このアプリと更新」で手動確認や自動確認の停止ができます。リリースの手順は[更新の署名とテスト](docs/updates.md)をご覧ください。
+
 </details>
 
 <a id="credits"></a>

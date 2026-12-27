@@ -1,3 +1,4 @@
+import ServiceManagement
 //
 //  AppDelegate.swift
 //  Wallpaper Engine for macOS
@@ -14,6 +15,7 @@ import WebKit
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     
     var settingsWindow: NSWindow!
+    private(set) var settingsSession: SettingsSession?
     
     var mainWindowController: MainWindowController!
     
@@ -305,7 +307,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 // MARK: - delegate methods
     func applicationDidFinishLaunching(_ notification: Notification) {
         saveCurrentWallpaper()
-        AppDelegate.shared.setPlacehoderWallpaper(with: wallpaperViewModel.currentWallpaper)
+        AppDelegate.shared.setPlaceholderWallpaper(with: wallpaperViewModel.currentWallpaper)
         
         // 显示桌面壁纸
         self.wallpaperWindow.orderFront(nil)
@@ -332,6 +334,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menuBar = MenuBarMonitor(monitor: monitor)
         menuBar.setup()
         self.menuBarMonitor = menuBar
+        UpdateService.shared.start()
     }
     
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -347,13 +350,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menuBarMonitor?.teardown()
         performanceMonitor?.stopSampling()
 
-        if let screen = NSScreen.main,
-           let wallpaper = UserDefaults.standard.url(forKey: "OSWallpaper"),
-           let current = NSWorkspace.shared.desktopImageURL(for: screen),
-           current.deletingLastPathComponent().standardizedFileURL == WallpaperLibrary.snapshotDirectory.standardizedFileURL {
-            try? NSWorkspace.shared.setDesktopImageURL(wallpaper, for: screen)
-        }
-        
+        restoreDesktopSnapshot()
+
         let cacheDirectory = WallpaperLibrary.snapshotDirectory
         do {
             let filesURL = try FileManager.default.contentsOfDirectory(at: cacheDirectory,
@@ -374,12 +372,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
 // MARK: - misc methods
-    @objc func openSettingsWindow() {
+    @MainActor @objc func openSettingsWindow() { presentSettings(nil) }
+
+    @MainActor func presentSettings(_ pane: SettingsPane?) {
         NSApp.activate(ignoringOtherApps: true)
-        self.settingsWindow.center()
-        self.settingsWindow.makeKeyAndOrderFront(nil)
+        if let session = settingsSession {
+            if let pane { session.pane = pane }
+        } else {
+            let status = SMAppService.mainApp.status
+            let session = SettingsSession(settings: globalSettingsViewModel.settings,
+                                          loginEnabled: status == .enabled || status == .requiresApproval,
+                                          automatic: UpdateService.shared.automatic, pane: pane ?? .general)
+            settingsSession = session
+            settingsWindow.contentView = NSHostingView(rootView: SettingsView(session: session))
+            settingsWindow.center()
+        }
+        settingsWindow.makeKeyAndOrderFront(nil)
     }
-    
+
     @objc func openMainWindow() {
         self.mainWindowController.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -421,25 +431,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     
 // MARK: Set Settings Window
     func setSettingsWindow() {
-        self.settingsWindow = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 300),
-            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-            backing: .buffered, defer: false)
-        self.settingsWindow.title = "Settings"
-        self.settingsWindow.isReleasedWhenClosed = false
-        self.settingsWindow.toolbarStyle = .preference
-        
-        self.settingsWindow.delegate = self
-        
-        let toolbar = NSToolbar(identifier: "SettingsToolbar")
-        toolbar.delegate = self
-        
-        toolbar.selectedItemIdentifier = SettingsToolbarIdentifiers.performance
-        
-        self.settingsWindow.toolbar = toolbar
-        self.settingsWindow.contentView = NSHostingView(rootView: SettingsView().environmentObject(self.globalSettingsViewModel))
+        settingsWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 790, height: 616),
+            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        settingsWindow.contentMinSize = NSSize(width: 690, height: 490)
+        settingsWindow.title = String(localized: "Settings")
+        settingsWindow.isReleasedWhenClosed = false
+        settingsWindow.delegate = self
     }
-    
+
 // MARK: Set Wallpaper Window - Most efforts
     func setWallpaperWindow() {
         self.wallpaperWindow = NSWindow()
@@ -462,15 +462,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     
     func windowWillClose(_ notification: Notification) {
-        globalSettingsViewModel.reset()
-        // Settings sliders may preview renderer-only values before the user
-        // commits them. Reapply the persisted value on every close so Cancel,
-        // Escape, and the title-bar close button all roll the preview back.
-        wallpaperViewModel.sceneViewModel.setAudioInputVolumePercent(
-            globalSettingsViewModel.settings.resolvedAudioInputVolumePercent
-        )
+        guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
+        if settingsSession?.previewedGain == true {
+            wallpaperViewModel.sceneViewModel.setAudioInputVolumePercent(
+                globalSettingsViewModel.settings.resolvedAudioInputVolumePercent)
+        }
+        performanceMonitor?.settingsVisible = false
+        window.contentView = nil
+        settingsSession = nil
     }
-    
+
     func setEventHandler() {
         self.eventHandler = NSEvent.addGlobalMonitorForEvents(matching: .any) { [weak self] event in
             guard let self,
@@ -547,39 +548,49 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         UserDefaults.standard.set(wallpaper, forKey: "OSWallpaper")
     }
     
-    func setPlacehoderWallpaper(with wallpaper: WEWallpaper) {
-        switch wallpaper.project.type {
+    func restoreDesktopSnapshot() {
+        guard let screen = NSScreen.main,
+              let original = UserDefaults.standard.url(forKey: "OSWallpaper"),
+              let current = NSWorkspace.shared.desktopImageURL(for: screen),
+              current.deletingLastPathComponent().standardizedFileURL == WallpaperLibrary.snapshotDirectory.standardizedFileURL
+        else { return }
+        try? NSWorkspace.shared.setDesktopImageURL(original, for: screen)
+    }
+
+    func setPlaceholderWallpaper(with wallpaper: WEWallpaper) {
+        guard globalSettingsViewModel.settings.adjustMenuBarTint else {
+            restoreDesktopSnapshot()
+            return
+        }
+        switch wallpaper.project.type.lowercased() {
+        case "web", "application":
+            NotificationCenter.default.post(name: .refreshWebDesktopSnapshot, object: nil)
         case "video":
             let asset = AVAsset(url: wallpaper.wallpaperDirectory.appending(component: wallpaper.project.file))
-            let imageGenerator = AVAssetImageGenerator(asset: asset)
-            imageGenerator.appliesPreferredTrackTransform = true
-            
-            let time = CMTimeMake(value: 1, timescale: 1) // 第一帧的时间
-            imageGenerator.generateCGImagesAsynchronously(forTimes: [NSValue(time: time)]) { _, cgImage, _, _, error in
-                if let error = error {
-                    print(error)
-                } else if let cgImage = cgImage {
-                    let nsImage = NSImage(cgImage: cgImage, size: .zero)
-                    if let data = nsImage.tiffRepresentation {
-                        do {
-                            let url = WallpaperLibrary.snapshotDirectory.appending(path: "staticWP_\(wallpaper.wallpaperDirectory.hashValue).tiff")
-                            try data.write(to: url, options: .atomic)
-                            try NSWorkspace.shared.setDesktopImageURL(url, for: .main!)
-                        } catch {
-                            print(error)
-                        }
-                    }
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.generateCGImagesAsynchronously(forTimes: [NSValue(time: .zero)]) { [weak self] _, frame, _, _, _ in
+                guard let frame else { return }
+                DispatchQueue.main.async { [weak self] in
+                    self?.applyDesktopSnapshot(NSImage(cgImage: frame, size: .zero), for: wallpaper)
                 }
             }
         default:
-            return
+            restoreDesktopSnapshot()
         }
     }
-}
 
-enum SettingsToolbarIdentifiers {
-    static let performance = NSToolbarItem.Identifier(rawValue: "performance")
-    static let general = NSToolbarItem.Identifier(rawValue: "general")
-    static let plugins = NSToolbarItem.Identifier(rawValue: "plugins")
-    static let about = NSToolbarItem.Identifier(rawValue: "about")
+    func applyDesktopSnapshot(_ image: NSImage, for wallpaper: WEWallpaper) {
+        guard globalSettingsViewModel.settings.adjustMenuBarTint,
+              wallpaperViewModel.currentWallpaper.wallpaperDirectory == wallpaper.wallpaperDirectory,
+              wallpaperViewModel.currentWallpaper.project.file == wallpaper.project.file,
+              let screen = NSScreen.main, let data = image.tiffRepresentation else { return }
+        do {
+            let snapshot = WallpaperLibrary.snapshotDirectory.appending(path: "staticWP_\(wallpaper.wallpaperDirectory.hashValue).tiff")
+            try data.write(to: snapshot, options: .atomic)
+            try NSWorkspace.shared.setDesktopImageURL(snapshot, for: screen)
+        } catch {
+            NSLog("Wallpaper desktop snapshot: %@", error.localizedDescription)
+        }
+    }
 }

@@ -133,6 +133,7 @@ extension SceneLoader {
                 }
             } catch {
                 let reason = error.localizedDescription
+                diagnostics.record(.particle, object: obj.id, reason: .classify(error))
                 logger.error("Failed to load particle system for object \(obj.id) '\(obj.name ?? "")': \(reason)")
                 skipped.append((objectId: obj.id, reason: reason))
             }
@@ -557,6 +558,7 @@ extension SceneLoader {
             default:
                 resolvedType = "static"
                 isEventFollow = false
+                diagnostics.record(.particleMode, object: parentObj.id)
                 logger.warning("[ParticleChildrenDiag] child='\(child.name, privacy: .private)' under parent='\(parentName, privacy: .private)' has unrecognised type='\(child.type ?? "", privacy: .public)' — falling back to static")
             }
 
@@ -647,6 +649,7 @@ extension SceneLoader {
                 }
             } catch {
                 let reason = error.localizedDescription
+                diagnostics.record(.particleChild, object: parentObj.id, reason: .classify(error))
                 logger.warning("[ParticleChildrenDiag] child='\(child.name, privacy: .private)' under parent='\(parentName, privacy: .private)' load failed: \(reason, privacy: .public); skipping (sibling-isolated)")
                 skipped.append((objectId: parentObj.id, reason: "child[\(childIdx)] '\(child.name)': \(reason)"))
                 skippedCount += 1

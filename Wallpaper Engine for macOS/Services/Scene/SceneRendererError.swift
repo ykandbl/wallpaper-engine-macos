@@ -71,3 +71,20 @@ public enum SceneRendererError: Error, LocalizedError {
         }
     }
 }
+
+extension SceneDiagnostics.Issue.Reason {
+    static func classify(_ error: Error) -> Self? {
+        guard let rendererError = error as? SceneRendererError else { return nil }
+        switch rendererError {
+        case .packageError: return .package
+        case .sceneParseError: return .parse
+        case .assetNotFound: return .missingResource
+        case .textureError: return .texture
+        case .shaderError: return .shader
+        case .metalError, .fboAllocationFailed: return .metal
+        case .assetsPathNotConfigured: return .assets
+        case .shaderToolsNotInstalled: return .shaderTools
+        default: return nil
+        }
+    }
+}

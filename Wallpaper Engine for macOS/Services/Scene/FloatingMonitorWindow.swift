@@ -30,11 +30,11 @@ public final class FloatingMonitorWindow {
     // MARK: - Public API
 
     /// Shows the floating panel. Creates it if not already visible.
-    /// Sets `monitor.hasVisibleUI = true`.
+    /// Sets `monitor.floatingVisible = true`.
     func show() {
         if let panel = panel {
             panel.orderFront(nil)
-            monitor.hasVisibleUI = true
+            monitor.floatingVisible = true
             return
         }
 
@@ -78,15 +78,15 @@ public final class FloatingMonitorWindow {
 
         panel.orderFront(nil)
         self.panel = panel
-        monitor.hasVisibleUI = true
+        monitor.floatingVisible = true
     }
 
     /// Closes the floating panel and releases its resources.
-    /// Updates `monitor.hasVisibleUI` accordingly.
+    /// Updates `monitor.floatingVisible` accordingly.
     func close() {
         panel?.close()
         panel = nil
-        monitor.hasVisibleUI = false
+        monitor.floatingVisible = false
     }
 
     /// Whether the floating panel is currently visible.
@@ -98,7 +98,7 @@ public final class FloatingMonitorWindow {
 
     private func handlePanelClose() {
         panel = nil
-        monitor.hasVisibleUI = false
+        monitor.floatingVisible = false
     }
 }
 

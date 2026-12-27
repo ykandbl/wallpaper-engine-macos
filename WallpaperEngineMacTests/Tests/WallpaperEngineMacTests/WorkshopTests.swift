@@ -287,3 +287,57 @@ final class WorkshopTests: XCTestCase {
         XCTAssertEqual(stream.consume("Failed to authenticate with Steam: unexpected"),.expired)
     }
 }
+
+extension WorkshopTests {
+    private func creditPage(author: String = "Ada &amp; Co", avatar: String? = nil,
+                            stars: String = "4-star_large.png", votes: String = "12,345 ratings") -> Data {
+        let image = avatar ?? ("https://avatars.akamai.steamstatic.com/" + String(repeating: "a", count: 40) + "_medium.jpg")
+        return Data("""
+        <html><head><script>var publishedfileid = '42';</script></head><body>
+        <a href="https://steamcommunity.com/app/431960/workshop/">Workshop</a>
+        <div class="friendBlockContent">Commenter</div>
+        <div class="creatorsBlock">
+          <div data-miniprofile="100">
+            <div class="playerAvatar online"><img src="\(image)"></div>
+            <div class="friendBlockContent">\(author)<br><span>Offline</span></div>
+          </div>
+          <div data-miniprofile="101"><div class="friendBlockContent">Another creator</div></div>
+        </div>
+        <div class="ratingSection">
+          <div class="fileRatingDetails"><img src="https://community.akamai.steamstatic.com/public/images/sharedfiles/\(stars)?v=2"></div>
+          <div class="numRatings">\(votes)</div>
+        </div></body></html>
+        """.utf8)
+    }
+
+    func testWorkshopCreditReadsCreatorAndDisplayedRating() throws {
+        let value = try XCTUnwrap(WorkshopAttribution.decode(creditPage(), id: "42"))
+        XCTAssertEqual(value.author, "Ada & Co")
+        XCTAssertEqual(value.avatar?.host, "avatars.akamai.steamstatic.com")
+        XCTAssertEqual(value.stars, 4)
+        XCTAssertEqual(value.votes, 12_345)
+    }
+    func testWorkshopCreditFailsClosedAndOmitsMissingFields() throws {
+        XCTAssertNil(WorkshopAttribution.decode(creditPage(), id: "43"))
+        XCTAssertNil(WorkshopAttribution.decode(Data("<html>Sign in</html>".utf8), id: "42"))
+        let page = creditPage(avatar:"https://avatars.akamai.steamstatic.com.evil.test/avatar.jpg",
+                              stars:"not-yet-rated.png", votes:"Not enough ratings")
+        let value = try XCTUnwrap(WorkshopAttribution.decode(page, id:"42"))
+        XCTAssertNil(value.avatar)
+        XCTAssertNil(value.stars)
+        XCTAssertNil(value.votes)
+        XCTAssertNotNil(value.author)
+        let anonymous = try XCTUnwrap(WorkshopAttribution.decode(creditPage(author:"", votes:""),id:"42"))
+        XCTAssertNil(anonymous.author)
+        XCTAssertNil(anonymous.avatar)
+        XCTAssertEqual(anonymous.stars,4)
+        XCTAssertNil(anonymous.votes)
+    }
+    func testWorkshopCreditIDPriorityAndLocalImports() {
+        let link = "https://steamcommunity.com/sharedfiles/filedetails/?id=55"
+        XCTAssertEqual(WorkshopAttribution.itemID(declared:"44",link:link,folder:"66"),"44")
+        XCTAssertEqual(WorkshopAttribution.itemID(declared:nil,link:link,folder:"66"),"55")
+        XCTAssertEqual(WorkshopAttribution.itemID(declared:nil,link:nil,folder:"66"),"66")
+        XCTAssertNil(WorkshopAttribution.itemID(declared:nil,link:"https://example.org/42",folder:"My Photos"))
+    }
+}

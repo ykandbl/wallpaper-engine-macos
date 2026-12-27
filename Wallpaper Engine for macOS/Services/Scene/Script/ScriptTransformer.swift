@@ -19,34 +19,58 @@ enum SceneScriptValueKind: String, Equatable {
 
 struct ScriptTransformer {
 
+    static let boneAPINames = [
+        "getBoneIndex", "setLocalBoneAngles", "setLocalBoneOrigin",
+        "getLocalBoneAngles", "getLocalBoneOrigin", "getBoneCount"
+    ]
+
     static let installBoneBindings = #"""
     (function(rigs, laneCount) {
       const buffer = new Float32Array(laneCount);
-      // Non-rig layers may still be queried by a shared controller.
+      // A controller may probe a layer which has no skeleton.
       for (const layer of Object.values(globalThis.__sceneLayersById)) {
-        layer.getBoneIndex = function() { return -1; };
+        layer.getBoneIndex = () => -1;
+        layer.getBoneCount = layer.getAnimationLayerCount = () => 0;
       }
       let offset = 0;
       for (const rig of rigs) {
-        const base = offset, names = rig.names;
-        offset += 4 * names.length;
+        const base = offset, names = rig.names, clips = base + 8 * names.length;
+        offset = clips + 2 * rig.layers;
         const layer = globalThis.__sceneLayersById[String(rig.id)];
         if (!layer) continue;
         const indices = Object.create(null);
         for (let i = 0; i < names.length; ++i) {
           if (indices[names[i]] === undefined) indices[names[i]] = i;
         }
-        layer.getBoneIndex = function(name) {
-          const i = indices[name];
-          return i === undefined ? -1 : i;
-        };
-        layer.setLocalBoneAngles = function(i, angles) {
-          if (!Number.isInteger(i) || i < 0 || i >= names.length || !angles) return;
-          const x = angles.x, y = angles.y, z = angles.z;
+        layer.getBoneCount = () => names.length;
+        layer.getBoneIndex = name => indices[name] === undefined ? -1 : indices[name];
+        const valid = i => Number.isInteger(i) && i >= 0 && i < names.length;
+        function read(i, lane) {
+          if (!valid(i)) return new Vec3(0);
+          const p = base + 8 * i + lane;
+          return new Vec3(buffer[p], buffer[p + 1], buffer[p + 2]);
+        }
+        function write(i, lane, v) {
+          if (!valid(i) || !v) return;
+          const x = Math.fround(v.x), y = Math.fround(v.y), z = Math.fround(v.z);
           if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
-          const p = base + 4 * i;
-          buffer[p] = x; buffer[p + 1] = y; buffer[p + 2] = z; buffer[p + 3] = 1;
-        };
+          const p = base + 8 * i + lane;
+          buffer[p] = x; buffer[p+1] = y; buffer[p+2] = z; buffer[p+3] = 1;
+        }
+        layer.getLocalBoneAngles = i => read(i, 0);
+        layer.getLocalBoneOrigin = i => read(i, 4);
+        layer.setLocalBoneAngles = (i, v) => write(i, 0, v);
+        layer.setLocalBoneOrigin = (i, v) => write(i, 4, v);
+        const animations = Array.from({length:rig.layers}, (_, i) => ({
+          get blend() { return buffer[clips + 2*i]; },
+          set blend(value) {
+            if (!Number.isFinite(value)) return;
+            buffer[clips + 2*i] = Math.min(1, Math.max(0, value));
+            buffer[clips + 2*i + 1] = 1;
+          }
+        }));
+        layer.getAnimationLayerCount = () => animations.length;
+        layer.getAnimationLayer = i => Number.isInteger(i) ? animations[i] : undefined;
       }
       return buffer;
     })
@@ -216,8 +240,11 @@ struct ScriptTransformer {
         matrix.m[14] = position.z;
         return matrix;
       };
-      layer.play = function(){ globalThis.__hostActions.push({type:'playSound', name:layer.name}); };
-      layer.pause = function(){ globalThis.__hostActions.push({type:'pauseSound', name:layer.name}); };
+      let playing = seed.playing === true;
+      layer.isPlaying = function(){ return playing; };
+      layer.play = function(){ playing = true; globalThis.__hostActions.push({type:'playSound', name:layer.name}); };
+      layer.pause = function(){ playing = false; globalThis.__hostActions.push({type:'pauseSound', name:layer.name}); };
+      layer.stop = function(){ playing = false; globalThis.__hostActions.push({type:'stopSound', name:layer.name}); };
       layer.getAnimation = function(animation) {
         animation = animation == null ? '' : String(animation);
         return {
@@ -307,11 +334,49 @@ struct ScriptTransformer {
       };
     };
 
+    // Per-context storage, never shared between a pending and a visible scene.
+    // Arrays here represent RGB; a script receives a new Vec3 on every read.
+    (function() {
+      let values = {}, changed = {};
+      const consumers = new WeakSet();
+      function copy(source) {
+        const result = {};
+        for (const key of Object.keys(source)) {
+          const v = source[key];
+          result[key] = Array.isArray(v) ? globalThis.__hostVec3(v) : v;
+        }
+        return result;
+      }
+      globalThis.__setProjectControls = function(next) {
+        changed = {};
+        for (const key of Object.keys(next)) {
+          const v = next[key], old = values[key];
+          if (Array.isArray(v) && Array.isArray(old) && v.every((x, i) => x === old[i])) continue;
+          if (v !== old) changed[key] = v;
+        }
+        values = next;
+      };
+      globalThis.__projectControls = function(engine) {
+        consumers.add(engine);
+        return copy(values);
+      };
+      globalThis.__propertyEvent = function(engine, local, initial) {
+        // Preserve existing bindings for controllers that do not read this API.
+        if (!consumers.has(engine)) return local;
+        const result = copy(initial ? values : changed);
+        for (const key of Object.keys(local)) {
+          if (!Object.prototype.hasOwnProperty.call(values, key) && key !== '__proto__') result[key] = local[key];
+        }
+        return result;
+      };
+    })();
+
     globalThis.__makeSceneEngine = function(timerHost) {
       return {
         AUDIO_RESOLUTION_16: 16,
         AUDIO_RESOLUTION_32: 32,
         AUDIO_RESOLUTION_64: 64,
+        get userProperties(){ return globalThis.__projectControls(this); },
         get frametime(){ return Number(globalThis.__sceneCtx.dt || 0); },
         get runtime(){ return Number(globalThis.__sceneCtx.time || 0); },
         get time(){ return Number(globalThis.__sceneCtx.time || 0); },
@@ -395,7 +460,7 @@ struct ScriptTransformer {
             _init: function() {
               if (typeof init === 'function') init();
               __initialized = true;
-              if (typeof applyUserProperties === 'function') applyUserProperties(__props);
+              if (typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, __props, true));
             },
             _destroy: (typeof destroy === 'function') ? destroy : null,
             _tick: function() {
@@ -412,7 +477,7 @@ struct ScriptTransformer {
             _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
             _setProperties: function(changed) {
               Object.keys(changed || {}).forEach(function(key){ __props[key] = changed[key]; });
-              if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(changed || {});
+              if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, changed || {}, false));
             },
             _scriptProperties: (typeof scriptProperties !== 'undefined') ? scriptProperties : __props
           };
@@ -512,7 +577,7 @@ struct ScriptTransformer {
             _init: function() {
               if (typeof init === 'function') __accept(init(__value));
               __initialized = true;
-              if (typeof applyUserProperties === 'function') applyUserProperties(__props);
+              if (typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, __props, true));
             },
             _destroy: (typeof destroy === 'function') ? destroy : null,
             _tick: function() {
@@ -528,7 +593,7 @@ struct ScriptTransformer {
             _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
             _setProperties: function(changed) {
               Object.keys(changed || {}).forEach(function(key){ __props[key] = changed[key]; });
-              if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(changed || {});
+              if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, changed || {}, false));
             },
             _value: function(){ return __value; },
             _scriptProperties: (typeof scriptProperties !== 'undefined') ? scriptProperties : __props
@@ -607,7 +672,7 @@ struct ScriptTransformer {
             _init: function() {
               if (typeof init === 'function') __accept(init(__value));
               __initialized = true;
-              if (typeof applyUserProperties === 'function') applyUserProperties(__props);
+              if (typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, __props, true));
             },
             _destroy: (typeof destroy === 'function') ? destroy : null,
             _tick: function() {
@@ -621,7 +686,7 @@ struct ScriptTransformer {
             _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
             _setProperties: function(changed) {
               Object.keys(changed || {}).forEach(function(key){ __props[key] = changed[key]; });
-              if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(changed || {});
+              if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, changed || {}, false));
             },
             _value: function(){ return __value; },
             _scriptProperties: (typeof scriptProperties !== 'undefined') ? scriptProperties : __props

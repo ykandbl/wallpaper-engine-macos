@@ -129,6 +129,8 @@ scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine
 scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine.app"
 ```
 
+The app checks for updates daily. Open **Settings → About & Updates** to check now or turn off automatic checks. Maintainers: see [signing and testing updates](docs/updates.md).
+
 </details>
 
 <a id="credits"></a>

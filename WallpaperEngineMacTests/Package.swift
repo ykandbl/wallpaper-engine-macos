@@ -71,6 +71,7 @@ let package = Package(
                 "ScriptStdlib.swift",
                 "ScriptTransformer.swift",
                 "ScriptEngine.swift",
+                "SceneDiagnostics.swift",
                 "WEShaderMetadataParser.swift",
                 "WEComboResolver.swift",
                 "WEBlendMode.swift",

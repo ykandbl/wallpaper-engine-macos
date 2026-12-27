@@ -36,6 +36,7 @@ public let kInvalidLayerHandle: ScriptLayerHandle = 0
 enum SceneScriptHostAction: Equatable {
     case playSound(String)
     case pauseSound(String)
+    case stopSound(String)
     case openUserShortcut(String)
     case playAnimation(
         layer: String,
@@ -427,6 +428,22 @@ public final class ScriptEngine {
 
     /// Last exception message captured by exceptionHandler (for diagnostics).
     private var lastException: String?
+    var diagnostics: SceneDiagnostics?
+    private var diagnosticLayers: [ScriptLayerHandle: Int] = [:]
+
+    func identify(_ handle: ScriptLayerHandle, object: Int) {
+        if handle == kInvalidLayerHandle {
+            diagnostics?.record(.scriptCreate, object: object)
+        } else {
+            diagnosticLayers[handle] = object
+        }
+    }
+
+    private func report(_ code: SceneDiagnostics.Code, handle: ScriptLayerHandle,
+                        exception: String? = nil) {
+        diagnostics?.record(code, object: diagnosticLayers[handle],
+                            reason: exception.flatMap(SceneDiagnostics.Issue.Reason.javascript))
+    }
 
     /// Whether the context is in an unrecoverable state (graceful degradation).
     private var contextDisabled = false
@@ -1255,6 +1272,7 @@ public final class ScriptEngine {
                 property: failedEntry.property
             )
         case 3:
+            report(.scriptRead, handle: failedEntry.handle)
             values[failureIndex] = nil
         default:
             return values
@@ -1376,6 +1394,7 @@ public final class ScriptEngine {
             logTickException(exception, handle: failedHandle)
             values[failureIndex] = layerText(handle: failedHandle)
         case 3:
+            report(.scriptRead, handle: failedHandle)
             values[failureIndex] = ""
         default:
             return values
@@ -1706,6 +1725,42 @@ public final class ScriptEngine {
         }
     }
 
+    // Project controls and scriptProperties are different namespaces. Use the
+    // declared type, since shader bindings turn checkboxes into numeric values.
+    func setSceneUserProperties(
+        _ controls: [WEPropertyDescriptor],
+        overrides: [String: WESceneSettingValue]
+    ) {
+        guard !contextDisabled, let ctx = context else { return }
+        ensureLayerRegistry()
+        var values: [String: Any] = [:]
+        for control in controls {
+            let key = control.id
+            guard !["__proto__", "constructor", "prototype"].contains(key) else { continue }
+            let value = overrides[key]
+            switch (control.type, control.defaultValue) {
+            case (.bool, .bool(let fallback)):
+                values[key] = value?.resolvedBoolValue ?? fallback
+            case (.slider, .float(let fallback)):
+                let number = value?.resolvedDoubleValue ?? fallback
+                if number.isFinite { values[key] = number }
+            case (.color, .color(let r, let g, let b)):
+                let rgb = value?.resolvedVector3Value.map { [Double($0.x), Double($0.y), Double($0.z)] } ?? [r, g, b]
+                if rgb.allSatisfy(\.isFinite) { values[key] = rgb }
+            case (.combo, .string(let fallback)), (.textinput, .string(let fallback)):
+                values[key] = value?.resolvedStringValue ?? fallback
+            default:
+                // Do not publish shortcuts, file paths or presentation-only rows.
+                continue
+            }
+        }
+        lastException = nil
+        _ = ctx.objectForKeyedSubscript("__setProjectControls")?.call(withArguments: [values])
+        if let exception = lastException {
+            diagnostics?.record(.scriptHost, reason: .javascript(exception))
+        }
+    }
+
     func setPropertyScriptProperties(
         handle: ScriptLayerHandle,
         values: [String: Any]
@@ -1724,6 +1779,7 @@ public final class ScriptEngine {
         """)
         ctx.setObject(nil, forKeyedSubscript: "__changedPropertySeed" as NSString)
         if let exception = lastException {
+            report(.scriptProperties, handle: handle, exception: exception)
             logger.warning("[SceneScriptError] phase=\"applyUserProperties\" handle=\(handle) error=\"\(exception, privacy: .public)\"")
         }
     }
@@ -1765,6 +1821,7 @@ public final class ScriptEngine {
         ctx.setObject(nil, forKeyedSubscript: "__sceneEventSeed" as NSString)
         ctx.setObject(nil, forKeyedSubscript: "__sceneEventName" as NSString)
         if let exception = lastException {
+            report(.scriptEvent, handle: handle, exception: exception)
             logger.warning("[SceneScriptError] phase=\"event\" handle=\(handle) event=\"\(name, privacy: .private)\" error=\"\(exception, privacy: .public)\"")
         }
     }
@@ -1818,6 +1875,7 @@ public final class ScriptEngine {
             switch type {
             case "playSound": return .playSound(name)
             case "pauseSound": return .pauseSound(name)
+            case "stopSound": return .stopSound(name)
             case "openUserShortcut": return .openUserShortcut(name)
             case "playAnimation":
                 return .playAnimation(
@@ -2650,6 +2708,7 @@ public final class ScriptEngine {
             lastException = nil
             initLayerFunction?.call(withArguments: [handle])
             if let exc = lastException {
+                report(.scriptInit, handle: handle, exception: exc)
                 logger.warning("[ScriptTextError] phase=\"init\" handle=\(handle) error=\"\(exc, privacy: .private)\"")
             }
             layerInitialized[handle] = true
@@ -2698,6 +2757,7 @@ public final class ScriptEngine {
             )
             return true
         default:
+            report(.scriptRead, handle: handle, exception: exception)
             // The tick completed and the readback itself threw. Retrying here
             // would execute an author-visible `_value()` side effect twice.
             return false
@@ -2753,6 +2813,7 @@ public final class ScriptEngine {
         _ exception: String,
         handle: ScriptLayerHandle
     ) {
+        report(.scriptTick, handle: handle, exception: exception)
         logger.warning("[ScriptTextError] phase=\"tick\" handle=\(handle) error=\"\(exception, privacy: .public)\"")
     }
 
@@ -2771,29 +2832,39 @@ public final class ScriptEngine {
         return result?.toString() ?? ""
     }
 
-    // One VM-owned array per scene. Each joint gets xyz radians and a dirty
-    // lane. Never retain its temporary bytes across a JavaScriptCore call.
+    // One VM-owned array, laid out per rig as 8 floats per joint
+    // (xyz Euler, dirty, xyz translation, dirty), then a blend and dirty flag per clip.
     private var boneTargets: [(id: Int, animator: WEPuppetAnimator)] = []
     private var boneBuffer: JSValue?
     private var boneLanes = 0
+    private var hasAnimatedRigs = false
 
     func configureScriptBones(_ targets: [(id: Int, animator: WEPuppetAnimator)]) {
         boneTargets = []
         boneBuffer = nil
         boneLanes = 0
+        hasAnimatedRigs = false
         guard !targets.isEmpty, let ctx = context, !contextDisabled else { return }
-        let lanes = targets.reduce(0) { $0 + 4 * $1.animator.boneCount }
-        guard lanes > 0, lanes <= 4 * 1_048_576 else { return }
-        let seeds: [[String: Any]] = targets.map { ["id": $0.id, "names": $0.animator.boneNames] }
+        let lanes = targets.reduce(0) { $0 + 8 * $1.animator.boneCount + 2 * $1.animator.layerCount }
+        guard lanes > 0, lanes <= 8 * 1_048_576 else { return }
+        let seeds: [[String: Any]] = targets.map {
+            ["id": $0.id, "names": $0.animator.boneNames, "layers": $0.animator.layerCount]
+        }
         guard let install = ctx.evaluateScript(ScriptTransformer.installBoneBindings),
               let buffer = install.call(withArguments: [seeds, lanes]),
               buffer.isObject else { return }
         boneBuffer = buffer
         boneTargets = targets
         boneLanes = lanes
+        hasAnimatedRigs = targets.contains { $0.animator.layerCount > 0 }
+        withBoneLanes { rig, ptr in
+            for i in 0..<rig.layerCount { ptr[8 * rig.boneCount + 2 * i] = rig.layerBlend(i) }
+            Self.exportPose(rig, ptr)
+        }
     }
 
-    func applyScriptBones() {
+    // JSCore's bytes are only valid until the next VM call. The body must be native.
+    private func withBoneLanes(_ body: (WEPuppetAnimator, UnsafeMutablePointer<Float>) -> Void) {
         guard let buffer = boneBuffer, let ctx = context else { return }
         let ref = ctx.jsGlobalContextRef
         var exception: JSValueRef?
@@ -2801,15 +2872,51 @@ public final class ScriptEngine {
               JSObjectGetTypedArrayByteLength(ref, obj, &exception) == boneLanes * MemoryLayout<Float>.stride,
               exception == nil,
               let bytes = JSObjectGetTypedArrayBytesPtr(ref, obj, &exception), exception == nil else { return }
-        let lanes = bytes.assumingMemoryBound(to: Float.self)
-        var offset = 0
-        for (_, animator) in boneTargets {
-            for i in 0..<animator.boneCount {
-                if lanes[offset + 3] != 0 {
-                    animator.setLocalBoneAngles(i, SIMD3(lanes[offset], lanes[offset + 1], lanes[offset + 2]))
-                    lanes[offset + 3] = 0
+        var ptr = bytes.assumingMemoryBound(to: Float.self)
+        for (_, rig) in boneTargets {
+            body(rig, ptr)
+            ptr += 8 * rig.boneCount + 2 * rig.layerCount
+        }
+    }
+
+    private static func exportPose(_ rig: WEPuppetAnimator, _ ptr: UnsafeMutablePointer<Float>) {
+        for i in 0..<rig.boneCount {
+            let p = ptr + 8 * i
+            let (angles, origin) = rig.localPose(i)
+            p[0] = angles.x; p[1] = angles.y; p[2] = angles.z; p[3] = 0
+            p[4] = origin.x; p[5] = origin.y; p[6] = origin.z; p[7] = 0
+        }
+    }
+
+    func prepareScriptBones(deltaTime: TimeInterval, overrides: [String: WESceneSettingValue]) {
+        guard hasAnimatedRigs else { return }
+        withBoneLanes { rig, ptr in
+            guard rig.layerCount > 0 else { return }
+            for i in 0..<rig.layerCount {
+                let clip = ptr + 8 * rig.boneCount + 2 * i
+                if clip[1] != 0 {
+                    rig.setLayerBlend(i, clip[0])
+                    clip[1] = 0
                 }
-                offset += 4
+                clip[0] = rig.layerBlend(i, overrides: overrides)
+            }
+            rig.prepareScriptPose(deltaTime: deltaTime, overrides: overrides)
+            Self.exportPose(rig, ptr)
+        }
+    }
+
+    func applyScriptBones() {
+        withBoneLanes { rig, ptr in
+            for i in 0..<rig.boneCount {
+                let p = ptr + i * 8
+                if p[3] != 0 {
+                    rig.setLocalBoneAngles(i, SIMD3(p[0], p[1], p[2]))
+                    p[3] = 0
+                }
+                if p[7] != 0 {
+                    rig.setLocalBoneOrigin(i, SIMD3(p[4], p[5], p[6]))
+                    p[7] = 0
+                }
             }
         }
     }
@@ -2831,6 +2938,7 @@ public final class ScriptEngine {
         )
         ctx.setObject(nil, forKeyedSubscript: "__sceneLayerSeeds" as NSString)
         if let exception = lastException {
+            diagnostics?.record(.scriptHost, reason: .javascript(exception))
             logger.warning("[SceneScriptError] phase=\"configureSceneLayers\" error=\"\(exception, privacy: .public)\"")
         }
     }

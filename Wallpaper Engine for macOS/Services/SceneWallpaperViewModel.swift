@@ -40,6 +40,7 @@ private actor SceneLoadingWorker {
         engineAssetsURL: URL?,
         device: MTLDevice,
         qualityConfig: SceneQualityConfig,
+        diagnostics: SceneDiagnostics,
         progress: @escaping @Sendable (SceneLoader.Progress) -> Void
     ) throws -> SceneLoadTransfer {
         try Task.checkCancellation()
@@ -49,6 +50,7 @@ private actor SceneLoadingWorker {
             engineAssetsURL: engineAssetsURL,
             device: device,
             qualityConfig: qualityConfig,
+            diagnostics: diagnostics,
             isCancelled: { Task.isCancelled },
             progress: progress
         )
@@ -66,6 +68,13 @@ public final class SceneWallpaperViewModel: ObservableObject {
 
     // MARK: - Published state
 
+    struct DiagnosticSelection {
+        let identity: String
+        let journal: SceneDiagnostics
+        let energySaving: Bool
+    }
+    @Published private(set) var diagnosticSelection: DiagnosticSelection?
+    private var visibleDiagnostics: DiagnosticSelection?
     @Published public private(set) var loadedScene: WELoadedScene?
     @Published public private(set) var loadError: SceneRendererError?
     @Published public private(set) var loadProgress: Double = 0
@@ -306,6 +315,7 @@ public final class SceneWallpaperViewModel: ObservableObject {
         forceReload: Bool = false
     ) {
         let identity = wallpaperURL.standardizedFileURL.path
+        let preserveOverrides = forceReload && diagnosticSelection?.identity == identity
         loadTask?.cancel()
 
         // Selecting the scene that is already visible only cancels a newer
@@ -317,6 +327,7 @@ public final class SceneWallpaperViewModel: ObservableObject {
                 transitionState = cancelled
                 retireLayer(ownedBy: pendingToken)
             }
+            diagnosticSelection = visibleDiagnostics
             currentWallpaperID = wallpaperURL.lastPathComponent
             loadError = nil
             loadProgress = 1
@@ -327,6 +338,11 @@ public final class SceneWallpaperViewModel: ObservableObject {
         var nextTransition = transitionState
         let begin = nextTransition.begin(identity: identity)
         let transitionToken = begin.token
+        let journal = SceneDiagnostics()
+        diagnosticSelection = DiagnosticSelection(
+            identity: identity, journal: journal,
+            energySaving: qualityConfig.sceneOptimizationMode == .energySaving
+        )
         transitionState = nextTransition
 
         if let superseded = begin.supersededPending {
@@ -338,7 +354,7 @@ public final class SceneWallpaperViewModel: ObservableObject {
         loadError = nil
         loadProgress = 0
         isLoading = true
-        selectedUserPropertyOverrides = [:]
+        if !preserveOverrides { selectedUserPropertyOverrides = [:] }
         currentWallpaperID = wallpaperURL.lastPathComponent
 
         let device = self.device
@@ -351,6 +367,7 @@ public final class SceneWallpaperViewModel: ObservableObject {
                     engineAssetsURL: engineAssetsURL,
                     device: device,
                     qualityConfig: qualityConfig,
+                    diagnostics: journal,
                     progress: { [weak self] p in
                         Task { @MainActor in
                             guard let self,
@@ -368,6 +385,10 @@ public final class SceneWallpaperViewModel: ObservableObject {
                 }
 
                 let scene = transfer.scene
+                journal.prepared(layers: scene.objects.count,
+                                 effects: scene.objects.reduce(0) { total, object in
+                                     total + object.effects.reduce(0) { $0 + $1.passes.count }
+                                 }, particles: scene.particleSystems.count)
                 let pendingRenderer = try SceneRenderer(device: device)
                 self.configure(
                     pendingRenderer,
@@ -409,6 +430,7 @@ public final class SceneWallpaperViewModel: ObservableObject {
                 guard self.transitionState.isCurrent(transitionToken) else {
                     return
                 }
+                journal.failed(reason: .classify(error))
                 self.loadError = (error as? SceneRendererError)
                     ?? SceneRendererError.metalError(error.localizedDescription)
                 self.isLoading = false
@@ -436,6 +458,8 @@ public final class SceneWallpaperViewModel: ObservableObject {
         audioManager?.stopAll()
         audioManager = nil
         loadedScene = nil
+        diagnosticSelection = nil
+        visibleDiagnostics = nil
         loadError = nil
         loadProgress = 0
         isLoading = false
@@ -508,8 +532,26 @@ public final class SceneWallpaperViewModel: ObservableObject {
             speed: Float(particleSpeedMultiplier)
         )
         pendingRenderer.userPropertyOverrides = selectedUserPropertyOverrides
-        pendingRenderer.onScriptHostActions = { [weak self] actions in
-            self?.handleScriptHostActions(actions)
+        pendingRenderer.onScriptHostActions = { [weak self, weak pendingRenderer] actions in
+            guard let self, let pendingRenderer,
+                  let layer = self.renderLayers.first(where: { $0.renderer === pendingRenderer }) else { return }
+            if layer.isPresented && !self.awaitingPresentationAcknowledgement.contains(layer.id) {
+                self.handleScriptHostActions(actions)
+                return
+            }
+            // A start-silent layer may request play during the first tick.
+            // Never dispatch it to the previous wallpaper's audio manager.
+            for action in actions {
+                switch action {
+                case .playSound(let name), .pauseSound(let name), .stopSound(let name):
+                    guard layer.scene.soundDescriptors.contains(where: { $0.objectName == name }) else { continue }
+                    pendingRenderer.pendingSounds[name] = action
+                case .openUserShortcut(let name):
+                    if layer.isPresented { self.openUserShortcut(named: name) }
+                case .playAnimation, .pauseAnimation:
+                    break
+                }
+            }
         }
     }
 
@@ -520,6 +562,8 @@ public final class SceneWallpaperViewModel: ObservableObject {
                 audioManager?.playSound(named: name)
             case .pauseSound(let name):
                 audioManager?.pauseSound(named: name)
+            case .stopSound(let name):
+                audioManager?.stopSound(named: name)
             case .openUserShortcut(let name):
                 openUserShortcut(named: name)
             case .playAnimation, .pauseAnimation:
@@ -571,6 +615,8 @@ public final class SceneWallpaperViewModel: ObservableObject {
         transitionState = completed
         renderLayers = promotedLayers
         loadedScene = scene
+        scene.diagnostics.presented()
+        visibleDiagnostics = diagnosticSelection
         hasParticles = !scene.particleSystems.isEmpty
         loadError = nil
         loadProgress = 1
@@ -617,6 +663,9 @@ public final class SceneWallpaperViewModel: ObservableObject {
         audioManager = nil
         guard loadedScene === layer.scene else { return }
         loadAudio(for: layer.scene)
+        let pending = layer.renderer.pendingSounds
+        layer.renderer.pendingSounds.removeAll()
+        handleScriptHostActions(Array(pending.values))
     }
 
     private func retireLayer(ownedBy token: WallpaperTransitionToken) {
@@ -661,6 +710,7 @@ public final class SceneWallpaperViewModel: ObservableObject {
             var failed = self.transitionState
             _ = failed.didFail(token)
             self.transitionState = failed
+            self.diagnosticSelection?.journal.failed(timeout: true)
             self.loadError = .metalError(
                 "The replacement wallpaper could not render its first frame."
             )

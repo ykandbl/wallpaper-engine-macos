@@ -179,7 +179,7 @@ class WallpaperViewModel: ObservableObject {
     /// Called when the user changes quality settings in the Settings window and clicks "OK".
     @MainActor
     func reloadCurrentWallpaper() {
-        guard currentWallpaper.project.type.lowercased() == "scene" else { return }
+        guard !rendererResourcesSuspended, currentWallpaper.project.type.lowercased() == "scene" else { return }
         let assetsPath = AppDelegate.shared.globalSettingsViewModel.settings.weAssetsPath
         let assetsURL = assetsPath.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         sceneViewModel.load(

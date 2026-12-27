@@ -131,6 +131,8 @@ scripts/package-release.sh ".build/Xcode/Build/Products/Release/Wallpaper Engine
 scripts/test-bundle.sh "$work/output/dist/Wallpaper Engine.app"
 ```
 
+应用默认每天检查一次更新。你也可以在「设置 → 关于与更新」手动检查或关闭自动检查。发布新版时，请参阅[更新签名与验证](docs/updates.md)。
+
 </details>
 
 <a id="credits"></a>

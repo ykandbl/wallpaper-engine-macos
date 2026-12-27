@@ -53,7 +53,15 @@ public final class PerformanceMonitor: ObservableObject {
 
     /// Whether any performance UI is visible (panel / floating window).
     /// When all hidden, pauses StageProfiler to reduce overhead.
-    public var hasVisibleUI: Bool = true {
+    @Published var settingsVisible = false { didSet { updateStageSampling() } }
+    @Published var floatingVisible = false { didSet { updateStageSampling() } }
+    var menuVisible = false { didSet { updateStageSampling() } }
+
+    private func updateStageSampling() {
+        hasVisibleUI = settingsVisible || floatingVisible || menuVisible
+    }
+
+    public private(set) var hasVisibleUI: Bool = false {
         didSet {
             stageProfiler.enabled = hasVisibleUI
         }
@@ -70,6 +78,7 @@ public final class PerformanceMonitor: ObservableObject {
         self.renderer = renderer
         self.device = device
         self.stageProfiler = stageProfiler
+        stageProfiler.enabled = hasVisibleUI
     }
 
     /// Rebinds sampling after a live scene handoff replaces the active

@@ -8,7 +8,6 @@
 import Cocoa
 import Combine
 import SwiftUI
-import ServiceManagement
 
 enum GSQuality {
     case low, medium, high, ultra
@@ -144,14 +143,11 @@ class GlobalSettingsViewModel: ObservableObject {
         didSet { validate() }
     }
     
-    @Published var selection = 0
     
     @Published var isFirstLaunch = UserDefaults.standard.value(forKey: "IsFirstLaunch") as? Bool ?? true
     
     var didFinishLaunchingNotificationCancellable: Cancellable?
     var didCurrentWallpaperChangeCancellable: Cancellable?
-    var didAddToLoginItemCancellable: Cancellable?
-    var didChangeAdjustMenuBarTintCancellable: Cancellable?
     
     init() {
         if let data = UserDefaults.standard.data(forKey: "GlobalSettings"),
@@ -170,8 +166,6 @@ class GlobalSettingsViewModel: ObservableObject {
     deinit {
         didFinishLaunchingNotificationCancellable?.cancel()
         didCurrentWallpaperChangeCancellable?.cancel()
-        didAddToLoginItemCancellable?.cancel()
-        didChangeAdjustMenuBarTintCancellable?.cancel()
     }
     
     func didFinishLaunchingNotification() {
@@ -182,56 +176,17 @@ class GlobalSettingsViewModel: ObservableObject {
         
         self.didCurrentWallpaperChangeCancellable =
         AppDelegate.shared.wallpaperViewModel.$currentWallpaper
-            .sink { [weak self] in self?.didCurrentWallpaperChange($0) }
-        
-        self.didAddToLoginItemCancellable =
-        self.$settings
-            .removeDuplicates { $0.autoStart == $1.autoStart }
-            .dropFirst()
-            .map { $0.autoStart }
-            .sink { [weak self] in self?.didAddToLoginItem($0) }
-        
-        self.didChangeAdjustMenuBarTintCancellable =
-        self.$settings
-            .removeDuplicates { $0.adjustMenuBarTint == $1.adjustMenuBarTint }
-            .dropFirst()
-            .map { $0.adjustMenuBarTint }
-            .sink { [weak self] in self?.didChangeAdjustMenuBarTint($0) }
-            
+            .dropFirst().sink { [weak self] in self?.didCurrentWallpaperChange($0) }
         
         self.validate()
     }
-    
-    func didAddToLoginItem(_ added: Bool) {
-        let appService = SMAppService.mainApp
-        do {
-            if added {
-                try appService.register()
-            } else {
-                try appService.unregister()
-            }
-        } catch {
-            print(error)
-        }
-    }
-    
-    func didChangeAdjustMenuBarTint(_ newValue: Bool) {
-        if newValue != true {
-            if let wallpaper = UserDefaults.standard.url(forKey: "OSWallpaper") {
-                try? NSWorkspace.shared.setDesktopImageURL(wallpaper, for: .main!)
-            }
-        } else {
-            do {
-                let url = WallpaperLibrary.snapshotDirectory.appending(path: "staticWP_\(AppDelegate.shared.wallpaperViewModel.currentWallpaper.wallpaperDirectory.hashValue).tiff")
-                try NSWorkspace.shared.setDesktopImageURL(url, for: .main!)
-            } catch {
-                print(error)
-            }
-        }
-    }
-    
+
     func didCurrentWallpaperChange(_ newValue: WEWallpaper) {
-        AppDelegate.shared.setPlacehoderWallpaper(with: newValue)
+        DispatchQueue.main.async {
+            let app = AppDelegate.shared
+            guard app.wallpaperViewModel.currentWallpaper.wallpaperDirectory == newValue.wallpaperDirectory else { return }
+            app.setPlaceholderWallpaper(with: newValue)
+        }
     }
     
     func reset() {

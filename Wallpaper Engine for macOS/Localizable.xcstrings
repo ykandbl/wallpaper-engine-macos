@@ -1,6 +1,126 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "About & Updates" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关于与更新"}}, "ja": {"stringUnit": {"state": "translated", "value": "このアプリと更新"}}, "en": {"stringUnit": {"state": "translated", "value": "About & Updates"}}}},
+    "Allow in Login Items…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "前往登录项允许启动…"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログイン項目で許可…"}}, "en": {"stringUnit": {"state": "translated", "value": "Allow in Login Items…"}}}},
+    "Animate GIF previews" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "播放 GIF 预览动画"}}, "ja": {"stringUnit": {"state": "translated", "value": "GIF プレビューを再生"}}, "en": {"stringUnit": {"state": "translated", "value": "Animate GIF previews"}}}},
+    "Another app is full screen" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "其他应用全屏时"}}, "ja": {"stringUnit": {"state": "translated", "value": "他のアプリがフルスクリーンのとき"}}, "en": {"stringUnit": {"state": "translated", "value": "Another app is full screen"}}}},
+    "Audio Visualization" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "音频可视化"}}, "ja": {"stringUnit": {"state": "translated", "value": "オーディオビジュアライザー"}}, "en": {"stringUnit": {"state": "translated", "value": "Audio Visualization"}}}},
+    "Automatically check for updates" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "自动检查更新"}}, "ja": {"stringUnit": {"state": "translated", "value": "アップデートを自動的に確認"}}, "en": {"stringUnit": {"state": "translated", "value": "Automatically check for updates"}}}},
+    "CPU 使用率" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "CPU 使用率"}}, "ja": {"stringUnit": {"state": "translated", "value": "CPU 使用率"}}, "en": {"stringUnit": {"state": "translated", "value": "CPU usage"}}}},
+    "Changes how strongly scenes react to sound, not your system volume." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "调整场景随声音变化的幅度，不影响系统音量。"}}, "ja": {"stringUnit": {"state": "translated", "value": "音に対するシーンの反応を調整します。システム音量は変わりません。"}}, "en": {"stringUnit": {"state": "translated", "value": "Changes how strongly scenes react to sound, not your system volume."}}}},
+    "Check for Updates…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "检查更新…"}}, "ja": {"stringUnit": {"state": "translated", "value": "アップデートを確認…"}}, "en": {"stringUnit": {"state": "translated", "value": "Check for Updates…"}}}},
+    "Choose Folder…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "选择文件夹…"}}, "ja": {"stringUnit": {"state": "translated", "value": "フォルダを選択…"}}, "en": {"stringUnit": {"state": "translated", "value": "Choose Folder…"}}}},
+    "Choose the assets folder from Windows for scenes that need shared files." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "部分场景需要共享资源，请选择从 Windows 复制的 assets 文件夹。"}}, "ja": {"stringUnit": {"state": "translated", "value": "共有ファイルが必要なシーンには、Windows からコピーした assets フォルダを選択してください。"}}, "en": {"stringUnit": {"state": "translated", "value": "Choose the assets folder from Windows for scenes that need shared files."}}}},
+    "Clear Path" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "清除路径"}}, "ja": {"stringUnit": {"state": "translated", "value": "パスをクリア"}}, "en": {"stringUnit": {"state": "translated", "value": "Clear Path"}}}},
+    "Could not update Login Items" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "无法更改登录项"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログイン項目を変更できません"}}, "en": {"stringUnit": {"state": "translated", "value": "Could not update Login Items"}}}},
+    "Critical" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "温度过高"}}, "ja": {"stringUnit": {"state": "translated", "value": "危険"}}, "en": {"stringUnit": {"state": "translated", "value": "Critical"}}}},
+    "Detail" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "画面细节"}}, "ja": {"stringUnit": {"state": "translated", "value": "描画の詳細"}}, "en": {"stringUnit": {"state": "translated", "value": "Detail"}}}},
+    "Diagnostics" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "诊断"}}, "ja": {"stringUnit": {"state": "translated", "value": "診断"}}, "en": {"stringUnit": {"state": "translated", "value": "Diagnostics"}}}},
+    "Frame rate" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "帧率"}}, "ja": {"stringUnit": {"state": "translated", "value": "フレームレート"}}, "en": {"stringUnit": {"state": "translated", "value": "Frame rate"}}}},
+    "Frame rate and resolution limits" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "帧率与分辨率上限"}}, "ja": {"stringUnit": {"state": "translated", "value": "フレームレートと解像度の上限"}}, "en": {"stringUnit": {"state": "translated", "value": "Frame rate and resolution limits"}}}},
+    "GPU 内存" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "GPU 内存"}}, "ja": {"stringUnit": {"state": "translated", "value": "GPU メモリ"}}, "en": {"stringUnit": {"state": "translated", "value": "GPU memory"}}}},
+    "GPU 帧耗时 P95" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "GPU 帧耗时 P95"}}, "ja": {"stringUnit": {"state": "translated", "value": "GPU フレーム時間 P95"}}, "en": {"stringUnit": {"state": "translated", "value": "GPU frame time P95"}}}},
+    "GPU 提交" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "GPU 指令提交"}}, "ja": {"stringUnit": {"state": "translated", "value": "GPU コマンド送信"}}, "en": {"stringUnit": {"state": "translated", "value": "GPU submissions"}}}},
+    "Hide Floating Window" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "隐藏悬浮窗"}}, "ja": {"stringUnit": {"state": "translated", "value": "フローティングウインドウを隠す"}}, "en": {"stringUnit": {"state": "translated", "value": "Hide Floating Window"}}}},
+    "Hot" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "温度较高"}}, "ja": {"stringUnit": {"state": "translated", "value": "高温"}}, "en": {"stringUnit": {"state": "translated", "value": "Hot"}}}},
+    "Input gain" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "输入增益"}}, "ja": {"stringUnit": {"state": "translated", "value": "入力ゲイン"}}, "en": {"stringUnit": {"state": "translated", "value": "Input gain"}}}},
+    "Keep Running takes priority when another app covers the desktop." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "选择“继续运行”后，即使桌面被遮挡，壁纸也会继续播放。"}}, "ja": {"stringUnit": {"state": "translated", "value": "「実行を継続」では、デスクトップが隠れていても壁紙を再生します。"}}, "en": {"stringUnit": {"state": "translated", "value": "Keep Running takes priority when another app covers the desktop."}}}},
+    "Last checked" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "上次检查"}}, "ja": {"stringUnit": {"state": "translated", "value": "前回の確認"}}, "en": {"stringUnit": {"state": "translated", "value": "Last checked"}}}},
+    "Limit rendering in Low Power Mode" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "低电量模式下降低渲染负载"}}, "ja": {"stringUnit": {"state": "translated", "value": "低電力モード時に描画を制限"}}, "en": {"stringUnit": {"state": "translated", "value": "Limit rendering in Low Power Mode"}}}},
+    "Limit rendering when the Mac gets hot" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Mac 发热时降低渲染负载"}}, "ja": {"stringUnit": {"state": "translated", "value": "Mac の発熱時に描画を制限"}}, "en": {"stringUnit": {"state": "translated", "value": "Limit rendering when the Mac gets hot"}}}},
+    "Log detailed playback events" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "记录详细播放日志"}}, "ja": {"stringUnit": {"state": "translated", "value": "再生イベントの詳細を記録"}}, "en": {"stringUnit": {"state": "translated", "value": "Log detailed playback events"}}}},
+    "Match the menu bar to video and web wallpapers" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "菜单栏配色跟随视频和网页壁纸"}}, "ja": {"stringUnit": {"state": "translated", "value": "メニューバーの色を動画・Web 壁紙に合わせる"}}, "en": {"stringUnit": {"state": "translated", "value": "Match the menu bar to video and web wallpapers"}}}},
+    "Maximum frame rate" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "帧率上限"}}, "ja": {"stringUnit": {"state": "translated", "value": "最大フレームレート"}}, "en": {"stringUnit": {"state": "translated", "value": "Maximum frame rate"}}}},
+    "Maximum resolution" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "分辨率上限"}}, "ja": {"stringUnit": {"state": "translated", "value": "最大解像度"}}, "en": {"stringUnit": {"state": "translated", "value": "Maximum resolution"}}}},
+    "No update feed has been published yet. See GitHub Releases." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "更新源尚未发布，暂时可以在 GitHub 查看版本。"}}, "ja": {"stringUnit": {"state": "translated", "value": "更新情報はまだ公開されていません。GitHub のリリースをご確認ください。"}}, "en": {"stringUnit": {"state": "translated", "value": "No update feed has been published yet. See GitHub Releases."}}}},
+    "Not checked yet" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "尚未检查"}}, "ja": {"stringUnit": {"state": "translated", "value": "未確認"}}, "en": {"stringUnit": {"state": "translated", "value": "Not checked yet"}}}},
+    "Open Login Items" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "打开登录项"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログイン項目を開く"}}, "en": {"stringUnit": {"state": "translated", "value": "Open Login Items"}}}},
+    "Pause when the desktop is covered" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "桌面被完全遮挡时暂停"}}, "ja": {"stringUnit": {"state": "translated", "value": "デスクトップが隠れたら一時停止"}}, "en": {"stringUnit": {"state": "translated", "value": "Pause when the desktop is covered"}}}},
+    "Performance Monitor" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "性能监控"}}, "ja": {"stringUnit": {"state": "translated", "value": "パフォーマンス"}}, "en": {"stringUnit": {"state": "translated", "value": "Performance Monitor"}}}},
+    "Performance data is unavailable." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "暂无性能数据。"}}, "ja": {"stringUnit": {"state": "translated", "value": "パフォーマンス情報を取得できません。"}}, "en": {"stringUnit": {"state": "translated", "value": "Performance data is unavailable."}}}},
+    "Playback & Power" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "播放与节能"}}, "ja": {"stringUnit": {"state": "translated", "value": "再生と省電力"}}, "en": {"stringUnit": {"state": "translated", "value": "Playback & Power"}}}},
+    "Playback Rules" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "播放规则"}}, "ja": {"stringUnit": {"state": "translated", "value": "再生ルール"}}, "en": {"stringUnit": {"state": "translated", "value": "Playback Rules"}}}},
+    "Power Management" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "节能策略"}}, "ja": {"stringUnit": {"state": "translated", "value": "省電力設定"}}, "en": {"stringUnit": {"state": "translated", "value": "Power Management"}}}},
+    "Project on GitHub" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "在 GitHub 查看项目"}}, "ja": {"stringUnit": {"state": "translated", "value": "GitHub でプロジェクトを開く"}}, "en": {"stringUnit": {"state": "translated", "value": "Project on GitHub"}}}},
+    "Reduce texture resolution" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "降低纹理分辨率"}}, "ja": {"stringUnit": {"state": "translated", "value": "テクスチャ解像度を下げる"}}, "en": {"stringUnit": {"state": "translated", "value": "Reduce texture resolution"}}}},
+    "Reduces GPU work in compatible scenes." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "在支持的场景中减少 GPU 运算，降低功耗。"}}, "ja": {"stringUnit": {"state": "translated", "value": "対応シーンで GPU の負荷と消費電力を抑えます。"}}, "en": {"stringUnit": {"state": "translated", "value": "Reduces GPU work in compatible scenes."}}}},
+    "Render resolution" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "渲染分辨率"}}, "ja": {"stringUnit": {"state": "translated", "value": "描画解像度"}}, "en": {"stringUnit": {"state": "translated", "value": "Render resolution"}}}},
+    "Rendering" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "渲染"}}, "ja": {"stringUnit": {"state": "translated", "value": "描画"}}, "en": {"stringUnit": {"state": "translated", "value": "Rendering"}}}},
+    "Rendering mode" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "渲染模式"}}, "ja": {"stringUnit": {"state": "translated", "value": "描画モード"}}, "en": {"stringUnit": {"state": "translated", "value": "Rendering mode"}}}},
+    "Restore Defaults" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "恢复默认设置"}}, "ja": {"stringUnit": {"state": "translated", "value": "デフォルトに戻す"}}, "en": {"stringUnit": {"state": "translated", "value": "Restore Defaults"}}}},
+    "Restore Defaults…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "恢复默认设置…"}}, "ja": {"stringUnit": {"state": "translated", "value": "デフォルトに戻す…"}}, "en": {"stringUnit": {"state": "translated", "value": "Restore Defaults…"}}}},
+    "Restore default settings?" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "恢复默认设置？"}}, "ja": {"stringUnit": {"state": "translated", "value": "デフォルト設定に戻しますか？"}}, "en": {"stringUnit": {"state": "translated", "value": "Restore default settings?"}}}},
+    "Scene Rendering" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "场景渲染"}}, "ja": {"stringUnit": {"state": "translated", "value": "シーン描画"}}, "en": {"stringUnit": {"state": "translated", "value": "Scene Rendering"}}}},
+    "Scene Resources" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "场景资源"}}, "ja": {"stringUnit": {"state": "translated", "value": "シーンリソース"}}, "en": {"stringUnit": {"state": "translated", "value": "Scene Resources"}}}},
+    "Show Floating Window" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "显示悬浮窗"}}, "ja": {"stringUnit": {"state": "translated", "value": "フローティングウインドウを表示"}}, "en": {"stringUnit": {"state": "translated", "value": "Show Floating Window"}}}},
+    "Software Updates" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "软件更新"}}, "ja": {"stringUnit": {"state": "translated", "value": "ソフトウェアアップデート"}}, "en": {"stringUnit": {"state": "translated", "value": "Software Updates"}}}},
+    "Startup & Appearance" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "启动与外观"}}, "ja": {"stringUnit": {"state": "translated", "value": "起動と外観"}}, "en": {"stringUnit": {"state": "translated", "value": "Startup & Appearance"}}}},
+    "Stop and Free Memory" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "停止并释放内存"}}, "ja": {"stringUnit": {"state": "translated", "value": "停止してメモリを解放"}}, "en": {"stringUnit": {"state": "translated", "value": "Stop and Free Memory"}}}},
+    "System Default" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "跟随系统"}}, "ja": {"stringUnit": {"state": "translated", "value": "システム設定に従う"}}, "en": {"stringUnit": {"state": "translated", "value": "System Default"}}}},
+    "Unsaved changes" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "有未保存的更改"}}, "ja": {"stringUnit": {"state": "translated", "value": "未保存の変更あり"}}, "en": {"stringUnit": {"state": "translated", "value": "Unsaved changes"}}}},
+    "Updates could not start. Download the latest release from GitHub." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "更新服务启动失败，请在 GitHub 下载最新版本。"}}, "ja": {"stringUnit": {"state": "translated", "value": "更新機能を起動できません。GitHub から最新バージョンをダウンロードしてください。"}}, "en": {"stringUnit": {"state": "translated", "value": "Updates could not start. Download the latest release from GitHub."}}}},
+    "Uses smaller textures when available to reduce GPU memory use." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "有较小尺寸的纹理可用时优先使用，减少显存占用。"}}, "ja": {"stringUnit": {"state": "translated", "value": "利用可能な場合は小さいテクスチャを使い、GPU メモリを節約します。"}}, "en": {"stringUnit": {"state": "translated", "value": "Uses smaller textures when available to reduce GPU memory use."}}}},
+    "Uses the original rendering path at your chosen resolution." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "按所选分辨率渲染，关闭节能模式下的画面优化。"}}, "ja": {"stringUnit": {"state": "translated", "value": "指定した解像度で省エネ用の最適化を行わずに描画します。"}}, "en": {"stringUnit": {"state": "translated", "value": "Uses the original rendering path at your chosen resolution."}}}},
+    "View Releases" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "查看发布记录"}}, "ja": {"stringUnit": {"state": "translated", "value": "リリースを表示"}}, "en": {"stringUnit": {"state": "translated", "value": "View Releases"}}}},
+    "Warm" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "轻微发热"}}, "ja": {"stringUnit": {"state": "translated", "value": "やや高温"}}, "en": {"stringUnit": {"state": "translated", "value": "Warm"}}}},
+    "Your wallpapers and assets folder will stay in place. Click Save to apply." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "保留已安装的壁纸和共享资源路径，点击“保存”后生效。"}}, "ja": {"stringUnit": {"state": "translated", "value": "壁紙と共有リソースの場所は変更しません。「保存」で適用します。"}}, "en": {"stringUnit": {"state": "translated", "value": "Your wallpapers and assets folder will stay in place. Click Save to apply."}}}},
+    "内存" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "内存"}}, "ja": {"stringUnit": {"state": "translated", "value": "メモリ"}}, "en": {"stringUnit": {"state": "translated", "value": "Memory"}}}},
+    "帧率" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "帧率"}}, "ja": {"stringUnit": {"state": "translated", "value": "フレームレート"}}, "en": {"stringUnit": {"state": "translated", "value": "Frame rate"}}}},
+    "渲染阶段" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "渲染阶段"}}, "ja": {"stringUnit": {"state": "translated", "value": "描画ステージ"}}, "en": {"stringUnit": {"state": "translated", "value": "Rendering stages"}}}},
+    "Rendering diagnostics" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "渲染诊断"}}, "ja": {"stringUnit": {"state": "translated", "value": "レンダリング診断"}}}},
+    "Scene failed to start" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "场景启动失败"}}, "ja": {"stringUnit": {"state": "translated", "value": "シーンを開始できません"}}}},
+    "Rendering errors detected" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "检测到渲染错误"}}, "ja": {"stringUnit": {"state": "translated", "value": "レンダリングエラーを検出しました"}}}},
+    "Loading scene…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在加载场景…"}}, "ja": {"stringUnit": {"state": "translated", "value": "シーンを読み込み中…"}}}},
+    "Waiting for first frame…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在等待首帧…"}}, "ja": {"stringUnit": {"state": "translated", "value": "最初のフレームを待機中…"}}}},
+    "Possible visual differences" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "画面可能有差异"}}, "ja": {"stringUnit": {"state": "translated", "value": "表示が異なる可能性があります"}}}},
+    "No rendering errors detected" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "未检测到渲染错误"}}, "ja": {"stringUnit": {"state": "translated", "value": "レンダリングエラーは検出されていません"}}}},
+    "Audio capture unavailable" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "音频捕获不可用"}}, "ja": {"stringUnit": {"state": "translated", "value": "音声キャプチャを利用できません"}}}},
+    "Report saved" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "报告已保存"}}, "ja": {"stringUnit": {"state": "translated", "value": "レポートを保存しました"}}}},
+    "Could not save report" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "保存失败"}}, "ja": {"stringUnit": {"state": "translated", "value": "保存できませんでした"}}}},
+    "Loaded" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已加载"}}, "ja": {"stringUnit": {"state": "translated", "value": "読み込み済み"}}}},
+    "Layers: %lld" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "图层：%lld"}}, "ja": {"stringUnit": {"state": "translated", "value": "レイヤー：%lld"}}}},
+    "Effect passes: %lld" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "特效通道：%lld"}}, "ja": {"stringUnit": {"state": "translated", "value": "エフェクトパス：%lld"}}}},
+    "Particle systems: %lld" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "粒子系统：%lld"}}, "ja": {"stringUnit": {"state": "translated", "value": "パーティクルシステム：%lld"}}}},
+    "No issues recorded for this scene yet." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "本次播放暂未记录到问题。"}}, "ja": {"stringUnit": {"state": "translated", "value": "今回の再生ではまだ問題は記録されていません。"}}}},
+    "Some additional entries were omitted." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "条目较多，已省略部分记录。"}}, "ja": {"stringUnit": {"state": "translated", "value": "一部の記録を省略しました。"}}}},
+    "Checks runtime errors and fallbacks, not visual accuracy against the Windows original." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "这里只记录运行时错误和兼容处理，不比对 Windows 原版画面。"}}, "ja": {"stringUnit": {"state": "translated", "value": "実行時のエラーと代替処理のみを記録します。Windows 版との映像比較は行いません。"}}}},
+    "Copy report" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "复制报告"}}, "ja": {"stringUnit": {"state": "translated", "value": "レポートをコピー"}}}},
+    "Report copied" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "报告已复制"}}, "ja": {"stringUnit": {"state": "translated", "value": "コピーしました"}}}},
+    "Could not copy report" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "复制失败"}}, "ja": {"stringUnit": {"state": "translated", "value": "コピーできませんでした"}}}},
+    "Save report…" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "保存报告…"}}, "ja": {"stringUnit": {"state": "translated", "value": "レポートを保存…"}}}},
+    "Confirmed failures" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已确认的错误"}}, "ja": {"stringUnit": {"state": "translated", "value": "確認されたエラー"}}}},
+    "Audio capture" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "音频捕获"}}, "ja": {"stringUnit": {"state": "translated", "value": "音声キャプチャ"}}}},
+    "The scene could not be loaded." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "场景加载失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "シーンの読み込みに失敗しました。"}}}},
+    "The first frame did not appear in time." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "等待首帧超时。"}}, "ja": {"stringUnit": {"state": "translated", "value": "最初のフレームがタイムアウトしました。"}}}},
+    "Metal failed to execute a rendering command." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Metal 渲染命令执行失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Metal の描画コマンドが失敗しました。"}}}},
+    "An image layer failed to load." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "图片图层加载失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "画像レイヤーを読み込めませんでした。"}}}},
+    "A text layer failed to load." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "文本图层加载失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "テキストレイヤーを読み込めませんでした。"}}}},
+    "A particle system failed to load." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "粒子系统加载失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "パーティクルシステムを読み込めませんでした。"}}}},
+    "A child particle system was skipped after a loading error." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "子粒子系统加载失败，已跳过。"}}, "ja": {"stringUnit": {"state": "translated", "value": "子パーティクルの読み込みに失敗し、スキップしました。"}}}},
+    "An effect failed to load." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "特效加载失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "エフェクトを読み込めませんでした。"}}}},
+    "An effect pass failed to load." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "特效中的一个渲染通道加载失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "エフェクトパスの読み込みに失敗しました。"}}}},
+    "A layer blending pass could not be created." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "图层混合通道创建失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "レイヤー合成パスを作成できませんでした。"}}}},
+    "A layer script could not be created." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "图层脚本创建失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "レイヤースクリプトを作成できませんでした。"}}}},
+    "A script threw an exception during setup." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "脚本初始化时抛出异常。"}}, "ja": {"stringUnit": {"state": "translated", "value": "スクリプトの初期化中に例外が発生しました。"}}}},
+    "A script threw an exception during a frame update." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "脚本更新画面时抛出异常。"}}, "ja": {"stringUnit": {"state": "translated", "value": "フレーム更新中にスクリプト例外が発生しました。"}}}},
+    "A script failed while handling an event." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "脚本处理交互事件时出错。"}}, "ja": {"stringUnit": {"state": "translated", "value": "イベント処理中にスクリプトエラーが発生しました。"}}}},
+    "A script result could not be read." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "无法读取脚本结果。"}}, "ja": {"stringUnit": {"state": "translated", "value": "スクリプトの結果を読み取れませんでした。"}}}},
+    "A script failed while applying wallpaper settings." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "脚本应用壁纸属性时出错。"}}, "ja": {"stringUnit": {"state": "translated", "value": "壁紙設定の適用中にスクリプトエラーが発生しました。"}}}},
+    "The script runtime could not configure scene layers." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "脚本运行环境配置场景图层时出错。"}}, "ja": {"stringUnit": {"state": "translated", "value": "スクリプト環境のレイヤー設定に失敗しました。"}}}},
+    "A material shader failed. A fallback was requested." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "材质着色器加载失败，已尝试替代材质。"}}, "ja": {"stringUnit": {"state": "translated", "value": "マテリアルシェーダーに失敗し、代替処理を試みました。"}}}},
+    "Shader tools are unavailable. Simplified materials may look different." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "着色器工具不可用，简化材质可能影响画面。"}}, "ja": {"stringUnit": {"state": "translated", "value": "シェーダーツールがなく、簡易マテリアルで表示が変わる場合があります。"}}}},
+    "A texture input was unavailable. A default may be used." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "纹理输入不可用，可能会使用默认纹理。"}}, "ja": {"stringUnit": {"state": "translated", "value": "テクスチャ入力がなく、既定値が使われる可能性があります。"}}}},
+    "A deformation mesh failed to load. A flat image is used instead." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "变形网格加载失败，已改用平面图像。"}}, "ja": {"stringUnit": {"state": "translated", "value": "変形メッシュを読み込めず、平面画像に切り替えました。"}}}},
+    "Skeletal animation could not start. The mesh may stay still." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "骨骼动画未能启用，网格可能保持静止。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ボーンアニメーションを開始できず、メッシュが動かない場合があります。"}}}},
+    "The original deformation mask could not be applied." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "未能应用原有的变形遮罩。"}}, "ja": {"stringUnit": {"state": "translated", "value": "元の変形マスクを適用できませんでした。"}}}},
+    "An unknown child particle mode was treated as static." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "无法识别子粒子模式，已按静态模式处理。"}}, "ja": {"stringUnit": {"state": "translated", "value": "未対応の子パーティクルを静的モードで処理しました。"}}}},
+    "A particle refraction operation failed." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "粒子折射处理失败。"}}, "ja": {"stringUnit": {"state": "translated", "value": "パーティクルの屈折処理が失敗しました。"}}}},
+    "System audio capture failed. Check the app’s recording permission." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "系统音频捕获失败，请检查 App 的录制权限。"}}, "ja": {"stringUnit": {"state": "translated", "value": "システム音声を取得できません。収録権限を確認してください。"}}}},
+    "System audio capture is not available on this macOS version." : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "当前 macOS 版本不支持系统音频捕获。"}}, "ja": {"stringUnit": {"state": "translated", "value": "この macOS ではシステム音声を取得できません。"}}}},
+    "Could not remove wallpaper" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "无法删除壁纸"}}, "ja": {"stringUnit": {"state": "translated", "value": "壁紙を削除できませんでした"}}}},
+    "Show wallpaper details" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "显示壁纸详情"}}, "ja": {"stringUnit": {"state": "translated", "value": "壁紙の詳細を表示"}}}},
+    "Hide wallpaper details" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "收起壁纸详情"}}, "ja": {"stringUnit": {"state": "translated", "value": "壁紙の詳細を閉じる"}}}},
     "Workshop filters" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "工坊筛选"}}, "ja": {"stringUnit": {"state": "translated", "value": "ワークショップの絞り込み"}}}},
     "Any filter value" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "全部"}}, "ja": {"stringUnit": {"state": "translated", "value": "すべて"}}}},
     "Steam sign-in handled locally by" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "登录由本机组件处理"}}, "ja": {"stringUnit": {"state": "translated", "value": "ローカル認証ツール"}}}},
@@ -207,16 +327,7 @@
           }
         }
       },
-      "Wallpaper Engine assets": {
-        "localizations": {
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Wallpaper Engine 资源路径"
-            }
-          }
-        }
-      },
+      "Wallpaper Engine assets": {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "共享资源目录"}}, "ja": {"stringUnit": {"state": "translated", "value": "共有リソースフォルダ"}}, "en": {"stringUnit": {"state": "translated", "value": "Wallpaper Engine assets"}}}},
       "Not configured": {
         "localizations": {
           "zh-Hans": {
@@ -247,46 +358,10 @@
           }
         }
       },
-      "Select the assets folder copied from Wallpaper Engine on Windows.": {
-        "localizations": {
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "选择从 Windows 版 Wallpaper Engine 复制的 assets 文件夹。"
-            }
-          }
-        }
-      },
-      "Choose the assets folder": {
-        "localizations": {
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "请选择 assets 文件夹"
-            }
-          }
-        }
-      },
-      "The selected folder must contain a readable shaders directory.": {
-        "localizations": {
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "所选文件夹中应包含可读取的 shaders 子目录。"
-            }
-          }
-        }
-      },
-      "Earlier player by": {
-        "localizations": {
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "早期播放器作者"
-            }
-          }
-        }
-      },
+      "Select the assets folder copied from Wallpaper Engine on Windows.": {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请选择从 Windows 版 Wallpaper Engine 复制的 assets 文件夹。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Windows 版 Wallpaper Engine からコピーした assets フォルダを選択してください。"}}, "en": {"stringUnit": {"state": "translated", "value": "Select the assets folder copied from Wallpaper Engine on Windows."}}}},
+      "Choose the assets folder": {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "选择 assets 文件夹"}}, "ja": {"stringUnit": {"state": "translated", "value": "assets フォルダを選択"}}, "en": {"stringUnit": {"state": "translated", "value": "Choose the assets folder"}}}},
+      "The selected folder must contain a readable shaders directory.": {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "所选文件夹中需有能读取的 shaders 目录。"}}, "ja": {"stringUnit": {"state": "translated", "value": "読み取り可能な shaders ディレクトリを含むフォルダを選択してください。"}}, "en": {"stringUnit": {"state": "translated", "value": "The selected folder must contain a readable shaders directory."}}}},
+      "Earlier player by": {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "早期播放器作者"}}, "ja": {"stringUnit": {"state": "translated", "value": "初期プレーヤーの作者"}}, "en": {"stringUnit": {"state": "translated", "value": "Earlier player by"}}}},
     "" : {
 
     },
@@ -946,16 +1021,7 @@
         }
       }
     },
-    "Cancel" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "取消"
-          }
-        }
-      }
-    },
+    "Cancel" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "取消"}}, "ja": {"stringUnit": {"state": "translated", "value": "キャンセル"}}, "en": {"stringUnit": {"state": "translated", "value": "Cancel"}}}},
     "Change Wallpaper" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1134,16 +1200,7 @@
         }
       }
     },
-    "Dark" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "黑色主题"
-          }
-        }
-      }
-    },
+    "Dark" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "深色"}}, "ja": {"stringUnit": {"state": "translated", "value": "ダーク"}}, "en": {"stringUnit": {"state": "translated", "value": "Dark"}}}},
     "Deactivate" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1275,16 +1332,7 @@
         }
       }
     },
-    "Display asleep" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "显示器休眠"
-          }
-        }
-      }
-    },
+    "Display asleep" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "显示器休眠时"}}, "ja": {"stringUnit": {"state": "translated", "value": "ディスプレイのスリープ時"}}, "en": {"stringUnit": {"state": "translated", "value": "Display asleep"}}}},
     "Displays" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1526,17 +1574,7 @@
         }
       }
     },
-    "General" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通用"
-          }
-        }
-      }
-    },
+    "General" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "通用"}}, "ja": {"stringUnit": {"state": "translated", "value": "一般"}}, "en": {"stringUnit": {"state": "translated", "value": "General"}}}},
     "Group" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1587,16 +1625,7 @@
         }
       }
     },
-    "High" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "高"
-          }
-        }
-      }
-    },
+    "High" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "高"}}, "ja": {"stringUnit": {"state": "translated", "value": "高"}}, "en": {"stringUnit": {"state": "translated", "value": "High"}}}},
     "High FPS may slow down your PC!" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1799,16 +1828,7 @@
         }
       }
     },
-    "Keep Running" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "继续运行"
-          }
-        }
-      }
-    },
+    "Keep Running" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "继续运行"}}, "ja": {"stringUnit": {"state": "translated", "value": "実行を継続"}}, "en": {"stringUnit": {"state": "translated", "value": "Keep Running"}}}},
     "Keep current rhythm" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1867,16 +1887,7 @@
         }
       }
     },
-    "Light" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "白色主题"
-          }
-        }
-      }
-    },
+    "Light" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "浅色"}}, "ja": {"stringUnit": {"state": "translated", "value": "ライト"}}, "en": {"stringUnit": {"state": "translated", "value": "Light"}}}},
     "Load" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1912,16 +1923,7 @@
         }
       }
     },
-    "Low" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "低"
-          }
-        }
-      }
-    },
+    "Low" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "低"}}, "ja": {"stringUnit": {"state": "translated", "value": "低"}}, "en": {"stringUnit": {"state": "translated", "value": "Low"}}}},
     "Low / Medium / High / Ultra" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1939,23 +1941,7 @@
         }
       }
     },
-    "Low Power Mode" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Low Power Mode"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "低电量模式"
-          }
-        }
-      }
-    },
+    "Low Power Mode" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "低电量模式"}}, "ja": {"stringUnit": {"state": "translated", "value": "低電力モード"}}, "en": {"stringUnit": {"state": "translated", "value": "Low Power Mode"}}}},
     "MSAA x2" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2023,16 +2009,7 @@
         }
       }
     },
-    "Medium" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "中"
-          }
-        }
-      }
-    },
+    "Medium" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "中"}}, "ja": {"stringUnit": {"state": "translated", "value": "中"}}, "en": {"stringUnit": {"state": "translated", "value": "Medium"}}}},
     "Medium Icons" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2097,16 +2074,7 @@
         }
       }
     },
-    "Mute" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "静音"
-          }
-        }
-      }
-    },
+    "Mute" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "静音"}}, "ja": {"stringUnit": {"state": "translated", "value": "消音"}}, "en": {"stringUnit": {"state": "translated", "value": "Mute"}}}},
     "Name" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2239,16 +2207,7 @@
         }
       }
     },
-    "OK" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "好"
-          }
-        }
-      }
-    },
+    "OK" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "好"}}, "ja": {"stringUnit": {"state": "translated", "value": "OK"}}, "en": {"stringUnit": {"state": "translated", "value": "OK"}}}},
     "On Focus Lost" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2384,23 +2343,7 @@
         }
       }
     },
-    "Particle Quality" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Particle Quality"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "粒子画质"
-          }
-        }
-      }
-    },
+    "Particle Quality" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "粒子质量"}}, "ja": {"stringUnit": {"state": "translated", "value": "パーティクル品質"}}, "en": {"stringUnit": {"state": "translated", "value": "Particle Quality"}}}},
     "Particle quality applies after saving and reloading the active Scene wallpaper." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2428,16 +2371,7 @@
         }
       }
     },
-    "Pause" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "暂停"
-          }
-        }
-      }
-    },
+    "Pause" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "暂停"}}, "ja": {"stringUnit": {"state": "translated", "value": "一時停止"}}, "en": {"stringUnit": {"state": "translated", "value": "Pause"}}}},
     "Pause Rotation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3111,16 +3045,7 @@
         }
       }
     },
-    "Save" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "保存"
-          }
-        }
-      }
-    },
+    "Save" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "保存"}}, "ja": {"stringUnit": {"state": "translated", "value": "保存"}}, "en": {"stringUnit": {"state": "translated", "value": "Save"}}}},
     "Save Profile" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3244,16 +3169,7 @@
         }
       }
     },
-    "Settings" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "设置"
-          }
-        }
-      }
-    },
+    "Settings" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "设置"}}, "ja": {"stringUnit": {"state": "translated", "value": "設定"}}, "en": {"stringUnit": {"state": "translated", "value": "Settings"}}}},
     "Settings..." : {
       "localizations" : {
         "zh-Hans" : {
@@ -3403,16 +3319,7 @@
         }
       }
     },
-    "Start with macOS" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跟随 macOS 启动"
-          }
-        }
-      }
-    },
+    "Start with macOS" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "登录时启动"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログイン時に起動"}}, "en": {"stringUnit": {"state": "translated", "value": "Start with macOS"}}}},
     "Stop (free memory — not implemented)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3498,16 +3405,7 @@
         }
       }
     },
-    "Theme" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "主题"
-          }
-        }
-      }
-    },
+    "Theme" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "外观"}}, "ja": {"stringUnit": {"state": "translated", "value": "外観"}}, "en": {"stringUnit": {"state": "translated", "value": "Theme"}}}},
     "Thermal: Critical" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3625,16 +3523,7 @@
         }
       }
     },
-    "Ultra" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "超级"
-          }
-        }
-      }
-    },
+    "Ultra" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "极高"}}, "ja": {"stringUnit": {"state": "translated", "value": "最高"}}, "en": {"stringUnit": {"state": "translated", "value": "Ultra"}}}},
     "Ultra Widescreen" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3799,16 +3688,7 @@
         }
       }
     },
-    "Native scene renderer · Community project" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "原生场景渲染器 · 社区项目"
-          }
-        }
-      }
-    },
+    "Native scene renderer · Community project" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "原生场景渲染器 · 社区项目"}}, "ja": {"stringUnit": {"state": "translated", "value": "ネイティブシーンレンダラー · コミュニティプロジェクト"}}, "en": {"stringUnit": {"state": "translated", "value": "Native scene renderer · Community project"}}}},
     "Wallpaper Explorer" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3906,23 +3786,7 @@
         }
       }
     },
-    "When Another App Is Focused" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When Another App Is Focused"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当其它应用在前台时"
-          }
-        }
-      }
-    },
+    "When Another App Is Focused" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "切换到其他应用时"}}, "ja": {"stringUnit": {"state": "translated", "value": "他のアプリが最前面のとき"}}, "en": {"stringUnit": {"state": "translated", "value": "When Another App Is Focused"}}}},
     "Import a still image directly, or choose a video or web wallpaper project." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4771,23 +4635,7 @@
         }
       }
     },
-    "Energy Saving" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Energy Saving"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "节能"
-          }
-        }
-      }
-    },
+    "Energy Saving" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "节能"}}, "ja": {"stringUnit": {"state": "translated", "value": "省エネルギー"}}, "en": {"stringUnit": {"state": "translated", "value": "Energy Saving"}}}},
     "Energy Saving crops supported mask effects to their active area. It substantially reduces GPU work while allowing tiny edge differences; Pixel Exact keeps the full-frame reference path." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4805,23 +4653,7 @@
         }
       }
     },
-    "Pixel Exact" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixel Exact"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "像素精确"
-          }
-        }
-      }
-    },
+    "Pixel Exact" : {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "像素精确"}}, "ja": {"stringUnit": {"state": "translated", "value": "ピクセル精度"}}, "en": {"stringUnit": {"state": "translated", "value": "Pixel Exact"}}}},
     "Scene Optimization" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -72,7 +72,8 @@ struct ContentView: View {
                         )
                     }
                     .padding()
-                    if viewModel.topTabBarSelection != 2 {
+                    if viewModel.topTabBarSelection != 2 ||
+                        viewModel.showsWorkshopDetails(for: wallpaperViewModel.currentWallpaper) {
                         WallpaperPreview(contentViewModel: viewModel, wallpaperViewModel: wallpaperViewModel)
                             // The preview contains a fixed 280pt thumbnail and
                             // several controls that cannot meaningfully collapse
@@ -80,6 +81,7 @@ struct ContentView: View {
                             // bound prevents transient negative child frames
                             // during divider/window animations.
                             .frame(minWidth: 280, maxWidth: 320)
+                            .id(wallpaperViewModel.currentWallpaper.wallpaperDirectory.standardizedFileURL.path)
                     }
                 }
             }
@@ -95,28 +97,25 @@ struct ContentView: View {
             }
         }
         .confirmationDialog("Unsubscribe Confirmation",
-                            isPresented: $viewModel.isUnsubscribeConfirming) {
-            if let url = viewModel.hoveredWallpaper?.wallpaperDirectory {
-                Button("Delete Immediately", role: .destructive) {
-                    try? FileManager.default.removeItem(at: url)
-                    if url == wallpaperViewModel.currentWallpaper.wallpaperDirectory {
-                        wallpaperViewModel.currentWallpaper = WEWallpaper.empty
-                    }
-                    viewModel.hoveredWallpaper = nil
-                }
-                Button("Move to Trash") {
-                    try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
-                    if url == wallpaperViewModel.currentWallpaper.wallpaperDirectory {
-                        wallpaperViewModel.currentWallpaper = WEWallpaper.empty
-                    }
-                    viewModel.hoveredWallpaper = nil
-                }
+                            isPresented: $viewModel.isUnsubscribeConfirming,
+                            presenting: viewModel.hoveredWallpaper) { wallpaper in
+            Button("Move to Trash") {
+                Task { await viewModel.removeWallpaper(wallpaper, toTrash: true, player: wallpaperViewModel) }
             }
-            Button("Cancel", role: .cancel) {
-                viewModel.hoveredWallpaper = nil
+            Button("Delete Immediately", role: .destructive) {
+                Task { await viewModel.removeWallpaper(wallpaper, toTrash: false, player: wallpaperViewModel) }
             }
+            Button("Cancel", role: .cancel) { viewModel.hoveredWallpaper = nil }
+        } message: { wallpaper in
+            Text(verbatim: wallpaper.project.title)
+        }
+        .alert("Could not remove wallpaper", isPresented: Binding(
+            get: { viewModel.removalError != nil },
+            set: { if !$0 { viewModel.removalError = nil } }
+        )) {
+            Button("OK") { viewModel.removalError = nil }
         } message: {
-            Text("\(viewModel.hoveredWallpaper?.project.title ?? "invalid wallpaper")")
+            Text(viewModel.removalError ?? "")
         }
         .alert(isPresented: $viewModel.importAlertPresented, error: viewModel.importAlertError) {
             
