@@ -772,6 +772,7 @@ private extension SceneDiagnostics.Code {
         case .shaderTools: return String(localized: "Shader tools are unavailable. Simplified materials may look different.")
         case .textureInput: return String(localized: "A texture input was unavailable. A default may be used.")
         case .puppetMesh: return String(localized: "A deformation mesh failed to load. A flat image is used instead.")
+        case .puppetOpacity: return String(localized: "Some parts of the animation may not fade as intended.")
         case .puppetMotion: return String(localized: "Skeletal animation could not start. The mesh may stay still.")
         case .clipping: return String(localized: "The original deformation mask could not be applied.")
         case .particleMode: return String(localized: "An unknown child particle mode was treated as static.")

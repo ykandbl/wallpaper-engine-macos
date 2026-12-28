@@ -2452,6 +2452,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             if obj.skinInput != nil, let animator = obj.puppetAnimator {
                 // Reflected mat4x3 arrays use four padded 16-byte columns.
                 palette["g_Bones"] = animator.skinMatrices.withUnsafeBytes { Array($0) }
+                if !animator.skinAlpha.isEmpty {
+                    palette["g_BonesAlpha"] = animator.skinAlpha.withUnsafeBytes { Array($0) }
+                }
             }
 
             // Bind uniforms via WEUniformBinder

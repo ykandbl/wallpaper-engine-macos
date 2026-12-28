@@ -10,13 +10,13 @@ final class SceneDiagnostics: ObservableObject, @unchecked Sendable {
         case sceneLoad, firstFrameTimeout, gpuCommand, imageLayer, textLayer
         case particle, particleChild, effect, effectPass, blendPass
         case scriptCreate, scriptInit, scriptTick, scriptEvent, scriptRead, scriptProperties
-        case scriptHost, material, shaderTools, textureInput, puppetMesh, puppetMotion
+        case scriptHost, material, shaderTools, textureInput, puppetMesh, puppetMotion, puppetOpacity
         case clipping, particleMode, refraction, audioCapture, audioUnsupported
 
         var kind: Kind {
             switch self {
             case .audioCapture, .audioUnsupported: return .audio
-            case .shaderTools, .textureInput, .puppetMotion, .clipping, .particleMode: return .warning
+            case .shaderTools, .textureInput, .puppetMotion, .puppetOpacity, .clipping, .particleMode: return .warning
             default: return .error
             }
         }

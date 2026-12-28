@@ -502,12 +502,115 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
     }
 
     func testBytePaddedClipsRetainIDsAndRejectTruncation() throws {
-        for (padding, id) in [(31, Int32(201)), (32, 256), (0, 7 + 1)] {
+        for (padding, id) in [(31, Int32(201)), (32, 256), (0, 1), (0, 257), (0, 7 + 1)] {
             let data = try twoClips(padding: padding, secondID: id)
             let parsed = try WEPuppetStaticMeshParser.parse(data)
             XCTAssertEqual(parsed.rig?.animations.map(\.id), [7, Int(id)])
             XCTAssertNil(try WEPuppetStaticMeshParser.parse(Data(data.dropLast(17))).rig)
         }
+    }
+
+    private func appendAlpha(_ tracks: [[Float]], numbered: Bool = false, to data: inout Data) {
+        data.append(1)
+        for (index, keys) in tracks.enumerated() {
+            append(Int32(numbered ? index : 0), to: &data)
+            append(UInt32(keys.count * 4), to: &data)
+            for key in keys { append(key, to: &data) }
+        }
+    }
+
+    func testBoneAlphaReadsBothRecordLayoutsAndLoopsWithPose() throws {
+        for numbered in [false, true] {
+            var data = makeAnimatedMDLV23(animationHeader: "MDLA0003", boneCount: 3)
+            appendAlpha([[1, 1, 1], [1, 0, 1], [0, 1, 0]], numbered: numbered, to: &data)
+            let mesh = try WEPuppetStaticMeshParser.parse(data)
+            let rig = try WEPuppetAnimator(mesh: mesh, layers: [.init(animation: .int(7))])
+            for (time, values) in [(0.0, [Float(1), 1, 0]), (0.25, [1, 0.5, 0.5]),
+                                   (0.25, [1, 0, 1]), (0.5, [1, 1, 0])] {
+                rig.advance(deltaTime: time, deformVertices: false)
+                XCTAssertEqual(rig.skinAlpha.map(\.x), values)
+            }
+        }
+    }
+
+    func testBoneAlphaUsesBlendAndResetsWhenHidden() throws {
+        var data = makeAnimatedMDLV23()
+        appendAlpha([[1, 0]], to: &data)
+        let mesh = try WEPuppetStaticMeshParser.parse(data)
+        let visible: WESceneSettingValue = .object(["user": .string("show"), "value": .bool(true)])
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [
+            .init(animation: .int(7), visible: visible, blend: .double(0.25))
+        ], scriptDriven: true)
+        rig.prepareScriptPose(deltaTime: 0.5, overrides: [:])
+        rig.advance(deltaTime: 0.5)
+        XCTAssertEqual(rig.skinAlpha.map(\.x), [0.75]) // script and draw share one sample
+        rig.advance(deltaTime: 0, overrides: ["show": .bool(false)])
+        XCTAssertEqual(rig.skinAlpha.map(\.x), [1])
+    }
+
+    func testUnselectedAlphaDoesNotChangePlainRigOrLeakAcrossClipSwitch() throws {
+        var data = try twoClips(padding: 0, secondID: 257)
+        appendAlpha([[0, 0]], to: &data)
+        let mesh = try WEPuppetStaticMeshParser.parse(data)
+        let plain = try WEPuppetAnimator(mesh: mesh, layers: [.init(animation: .int(7))])
+        XCTAssertTrue(plain.skinAlpha.isEmpty)
+        let selection: WESceneSettingValue = .object(["user": .string("clip"), "value": .int(7)])
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [.init(animation: selection)])
+        rig.advance(deltaTime: 0, overrides: ["clip": .int(257)])
+        XCTAssertEqual(rig.skinAlpha.map(\.x), [0])
+        rig.advance(deltaTime: 0)
+        XCTAssertEqual(rig.skinAlpha.map(\.x), [1])
+    }
+
+    func testInvalidAlphaCannotPartiallyHideAnOtherwiseValidMesh() throws {
+        for track in [[Float.nan, 0], [0], [0, Float.infinity], [0, 1]] {
+            var data = makeAnimatedMDLV23(boneCount: 2)
+            appendAlpha([[1, 0], track], to: &data)
+            if track.last == 1 { data.removeLast() }
+            let mesh = try WEPuppetStaticMeshParser.parse(data)
+            let rig = try WEPuppetAnimator(mesh: mesh, layers: [.init(animation: .int(7))])
+            XCTAssertTrue(rig.skinAlpha.isEmpty)
+            XCTAssertTrue(rig.hasInvalidAlphaTrack)
+            XCTAssertEqual(rig.advance(deltaTime: 0.25)[0].x, 1, accuracy: 0.001)
+        }
+    }
+
+    func testBoneAlphaBlendsOpaqueAndAnimatedClipsWithoutDimmingTwice() throws {
+        var data = try twoClips(padding: 0, secondID: 8)
+        appendAlpha([[1, 0]], to: &data)
+        let mesh = try WEPuppetStaticMeshParser.parse(data)
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [
+            .init(animation: .int(7)), .init(animation: .int(8))
+        ])
+        rig.advance(deltaTime: 0.5)
+        XCTAssertEqual(rig.skinAlpha.map(\.x), [0.5])
+        rig.setLayerBlend(1, 0)
+        rig.advance(deltaTime: 0)
+        XCTAssertEqual(rig.skinAlpha.map(\.x), [1])
+    }
+
+    func testAlphaBeforeFollowingClipPreservesIDAndResetsAtLoopBoundary() throws {
+        let original = makeAnimatedMDLV23()
+        var data = try twoClips(padding: 0, secondID: 256)
+        var block = Data()
+        appendAlpha([[0, 1, 0]], to: &block)
+        data.insert(contentsOf: block, at: original.count)
+        let mesh = try WEPuppetStaticMeshParser.parse(data)
+        XCTAssertEqual(mesh.rig?.animations.map(\.id), [7, 256])
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [.init(animation: .int(7), rate: .int(-1))])
+        rig.advance(deltaTime: 0.25)
+        XCTAssertEqual(rig.skinAlpha.map(\.x), [0.5])
+        rig.advance(deltaTime: 0.75)
+        XCTAssertEqual(rig.skinAlpha.map(\.x), [0])
+    }
+
+    func testOpaqueAlphaIsANoOp() throws {
+        var data = makeAnimatedMDLV23()
+        appendAlpha([[1, 1]], to: &data)
+        let mesh = try WEPuppetStaticMeshParser.parse(data)
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [.init(animation: .int(7))])
+        XCTAssertFalse(rig.hasInvalidAlphaTrack)
+        XCTAssertTrue(rig.skinAlpha.isEmpty)
     }
 
     func testAdditiveBlendLayersDoNotDiluteMainTrack() throws {
@@ -601,7 +704,8 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         modelHeader: String = "MDLV0023",
         skeletonHeader: String = "MDLS0004",
         animationHeader: String = "MDLA0006",
-        attachmentName: String? = nil
+        attachmentName: String? = nil,
+        boneCount: Int = 1
     ) -> Data {
         var data = makeStaticMDLV23(modelHeader: modelHeader)
         if let meshExtension {
@@ -611,20 +715,22 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         }
         data.append(Data("\(skeletonHeader)\0".utf8))
         append(UInt32(0), to: &data)
-        append(UInt16(1), to: &data)
+        append(UInt16(boneCount), to: &data)
         append(UInt16(0), to: &data)
 
-        data.append(Data("root\0".utf8))
-        append(UInt32(0), to: &data)
-        append(UInt32.max, to: &data)
-        append(UInt32(64), to: &data)
-        for value: Float in [
-            1, 0, 0, 0,
-            0, 1, 0, 0,
-            0, 0, 1, 0,
-            0, 0, 0, 1,
-        ] { append(value, to: &data) }
-        data.append(Data("{}\0".utf8))
+        for index in 0..<boneCount {
+            data.append(Data((index == 0 ? "root\0" : "bone\(index)\0").utf8))
+            append(UInt32(0), to: &data)
+            append(UInt32.max, to: &data)
+            append(UInt32(64), to: &data)
+            for value: Float in [
+                1, 0, 0, 0,
+                0, 1, 0, 0,
+                0, 0, 1, 0,
+                0, 0, 0, 1,
+            ] { append(value, to: &data) }
+            data.append(Data("{}\0".utf8))
+        }
 
         append(UInt16(0), to: &data)
         data.append(0) // has_trans
@@ -658,11 +764,13 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         append(Float(2), to: &data)
         append(Int32(2), to: &data)
         append(UInt32(0), to: &data)
-        append(UInt32(1), to: &data)
-        append(Int32(0), to: &data)
-        append(UInt32(2 * 36), to: &data)
-        appendFrame(positionX: 0, to: &data)
-        appendFrame(positionX: 2, to: &data)
+        append(UInt32(boneCount), to: &data)
+        for _ in 0..<boneCount {
+            append(Int32(0), to: &data)
+            append(UInt32(2 * 36), to: &data)
+            appendFrame(positionX: 0, to: &data)
+            appendFrame(positionX: 2, to: &data)
+        }
         append(UInt32(0), to: &data)
         return data
     }

@@ -85,6 +85,9 @@ public struct WEPuppetAnimation: Equatable, Sendable {
     public let fps: Float
     public let length: Int
     public let framesByBone: [[WEPuppetBoneFrame]]
+    // Only the parser can install a complete, finite track for every bone.
+    fileprivate(set) var alphaByBone: [[Float]]?
+    fileprivate(set) var invalidAlphaTrack = false
 
     public init(
         id: Int,
@@ -652,59 +655,33 @@ public enum WEPuppetStaticMeshParser {
                 _ = try cursor.readCString()
             }
 
-            // MDLA0003+ optional per-bone auxiliary float track (1-byte flag,
-            // followed by boneIndex:Int32 + byteCount:UInt32 + floats per bone).
-            // Probe for a valid per-bone float block before consuming the flag
-            // byte so an unpadded back-to-back clip (or a 256-aligned clip ID
-            // whose low byte is 0x00) is never misread as the flag.
-            if animationVersion >= 3, cursor.remaining > 0 {
-                let savedOffset = cursor.offset
-                let extraTrackFlag = try cursor.readUInt8()
-                if extraTrackFlag == 1 {
-                    var probe = cursor
-                    var validTrack = true
-                    for boneIndex in 0..<animatedBoneCount {
-                        guard let trackBone = try? probe.readInt32(),
-                              trackBone == Int32(boneIndex),
-                              let extraByteCountRaw = try? probe.readUInt32() else {
-                            validTrack = false
-                            break
-                        }
-                        let extraByteCount = Int(extraByteCountRaw)
-                        guard extraByteCount > 0,
-                              extraByteCount % 4 == 0,
-                              extraByteCount / 4 >= length,
-                              extraByteCount <= 4_000_000,
-                              (try? probe.skip(count: extraByteCount)) != nil else {
-                            validTrack = false
-                            break
-                        }
-                    }
-                    if validTrack {
-                        cursor = probe
-                    } else {
-                        try cursor.seek(to: savedOffset)
-                    }
-                } else if extraTrackFlag != 0 {
-                    try cursor.seek(to: savedOffset)
-                } else {
-                    // Do not consume a 0x00 byte if it is the low byte of the
-                    // next clip's 4-byte animationID (e.g. padding == 32, ID == 256).
-                    try cursor.seek(to: savedOffset)
-                }
-            }
-
             guard animationIDs.insert(Int(animationID)).inserted else {
                 throw WEPuppetStaticMeshError.invalidAnimationData
             }
-            animations.append(.init(
+            var animation = WEPuppetAnimation(
                 id: Int(animationID),
                 name: name,
                 mode: mode,
                 fps: fps,
                 length: length,
                 framesByBone: framesByBone
-            ))
+            )
+            // A following clip ID may itself start with 0x00 or 0x01.
+            // Commit the lookahead only after validating the entire block.
+            if animationVersion >= 3, cursor.remaining > 0, cursor.data[cursor.offset] == 1 {
+                var probe = cursor
+                if let tracks = try? probe.readBoneAlpha(count: boneCount, length: length) {
+                    cursor = probe
+                    if tracks.contains(where: { $0.contains(where: { !$0.isFinite }) }) {
+                        animation.invalidAlphaTrack = true
+                    } else if tracks.contains(where: { $0.contains(where: { $0 != 1 }) }) {
+                        animation.alphaByBone = tracks
+                    }
+                } else if clip == animationCount - 1 {
+                    animation.invalidAlphaTrack = true
+                }
+            }
+            animations.append(animation)
         }
 
         return WEPuppetRig(
@@ -886,6 +863,28 @@ public enum WEPuppetStaticMeshParser {
 
         mutating func readVec3() throws -> SIMD3<Float> {
             SIMD3<Float>(try readFloat(), try readFloat(), try readFloat())
+        }
+
+        mutating func readBoneAlpha(count: Int, length: Int) throws -> [[Float]] {
+            _ = try readUInt8() // optional block marker
+            var tracks: [[Float]] = []
+            for index in 0..<count {
+                // Writers either number bones in order or write zero for every record.
+                let tag = try readInt32()
+                let bytes = Int(try readUInt32())
+                guard (tag == 0 || tag == Int32(index)),
+                      bytes.isMultiple(of: 4), bytes / 4 >= length,
+                      bytes <= 4_000_000, bytes <= remaining else {
+                    throw WEPuppetStaticMeshError.invalidAnimationData
+                }
+                var values: [Float] = []
+                values.reserveCapacity(length)
+                for _ in 0..<length { values.append(try readFloat()) }
+                // Some exporters duplicate the first key after the loop.
+                try skip(count: bytes - length * 4)
+                tracks.append(values)
+            }
+            return tracks
         }
 
         mutating func skipAnimationPadding(boneCount: Int) {
@@ -1074,6 +1073,9 @@ public final class WEPuppetAnimator {
     }
     private var needsPoseUpdate = false
     private(set) var skinMatrices: [simd_float4x4]
+    // std140 float arrays use a 16-byte stride. Empty for ordinary rigs.
+    private(set) var skinAlpha: [SIMD4<Float>]
+    let hasInvalidAlphaTrack: Bool
     var boneNames: [String] { rig.bones.map(\.name) }
     var needsAdvance: Bool { !layers.isEmpty || needsPoseUpdate }
     var acceptsScriptAngles: Bool { !localAngles.isEmpty }
@@ -1151,6 +1153,13 @@ public final class WEPuppetAnimator {
         self.scriptBlends = Array(repeating: nil, count: layers.count)
         self.localAngles = scriptDriven ? Array(repeating: nil, count: rig.bones.count) : []
         self.skinMatrices = Array(repeating: matrix_identity_float4x4, count: rig.bones.count)
+        // A user property can switch clips after the material has been compiled.
+        let selectable = layers.contains { $0.animation.userPropertyReference != nil }
+            ? rig.animations
+            : layers.compactMap { $0.resolvedAnimationID().flatMap { animationsByID[$0] } }
+        self.hasInvalidAlphaTrack = selectable.contains { $0.invalidAlphaTrack }
+        self.skinAlpha = selectable.contains { $0.alphaByBone != nil }
+            ? Array(repeating: SIMD4<Float>(1, 0, 0, 0), count: rig.bones.count) : []
         self.currentCombinedBoneMatrices = combinedBind
         self.deformedPositions = mesh.vertices.map(\.position)
     }
@@ -1233,6 +1242,7 @@ public final class WEPuppetAnimator {
             var translation = bindTranslation * globalBlend
             var scale = SIMD3<Float>(repeating: globalBlend)
             var rotation = identityQuaternion
+            var opacity: Float = 1
 
             for layer in active {
                 let frames = layer.animation.framesByBone[boneIndex]
@@ -1240,6 +1250,13 @@ public final class WEPuppetAnimator {
                 let frameA = frames[layer.interpolation.a]
                 let frameB = frames[layer.interpolation.b]
                 let t = layer.interpolation.t
+                if let track = layer.animation.alphaByBone?[boneIndex] {
+                    let a = track[layer.interpolation.a], b = track[layer.interpolation.b]
+                    let value = a + (b - a) * t
+                    let weight = layers[layer.index].authoring.additive ? layer.rawBlend : layer.preparedBlend
+                    // Unanimated bones and the unblended part of the pose are opaque.
+                    opacity += weight * (value - 1)
+                }
 
                 let baseQuaternion = Self.quaternion(fromEuler: base.angle)
                 let quaternionA = Self.quaternion(fromEuler: frameA.angle)
@@ -1283,6 +1300,7 @@ public final class WEPuppetAnimator {
                     + layer.rawBlend * scaleDelta
             }
 
+            if !skinAlpha.isEmpty { skinAlpha[boneIndex].x = min(1, max(0, opacity)) }
             rotation = simd_slerp(rotation, identityQuaternion, globalBlend)
             sampledPose.append(Pose(translation: translation, rotation: rotation, scale: scale))
         }

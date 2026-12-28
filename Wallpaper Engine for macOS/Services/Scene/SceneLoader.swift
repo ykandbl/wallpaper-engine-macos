@@ -519,14 +519,27 @@ public final class SceneLoader {
         // ordinary weighted skinning. Keep those reads in the vertex shader;
         // the existing CPU skinning path cannot reproduce arbitrary shader math.
         var skinInput: MTLBuffer?
-        if scriptedBones, transpiler.toolsAvailable, let mesh = puppetMesh,
-           let animator = puppetAnimator, mesh.clippingMasks.isEmpty,
-           material.passes.count == 1, let pass = material.passes.first,
-           let source = try? resolver.read("shaders/\(pass.shader).vert"),
-           Self.readsBoneChannels(String(decoding: source, as: UTF8.self)) {
+        let needsAlpha = puppetAnimator?.skinAlpha.isEmpty == false
+        var boundAlpha = false
+        // Prefer the material's own weighted vertex alpha. If this variant
+        // fails, still try the original scripted palette before CPU fallback.
+        for useAlpha in needsAlpha ? [true, false] : [false] {
+            guard skinInput == nil, useAlpha || scriptedBones, transpiler.toolsAvailable,
+                  let mesh = puppetMesh, let animator = puppetAnimator, mesh.clippingMasks.isEmpty,
+                  material.passes.count == 1, let pass = material.passes.first,
+                  let source = try? resolver.read("shaders/\(pass.shader).vert") else { break }
+            let vertexSource = String(decoding: source, as: UTF8.self)
+            if useAlpha {
+                guard vertexSource.contains("g_BonesAlpha"),
+                      let fragment = try? resolver.read("shaders/\(pass.shader).frag"),
+                      String(decoding: fragment, as: UTF8.self).contains("SKINNING_ALPHA") else { continue }
+            } else if !Self.readsBoneChannels(vertexSource) {
+                break
+            }
             var combos = materialComboOverrides
             combos["SKINNING"] = 1
             combos["BONECOUNT"] = animator.boneCount
+            if useAlpha { combos["SKINNING_ALPHA"] = 1 }
             do {
                 let variant = try loadSingleMaterialPass(
                     pass: pass, resolver: resolver, device: device, transpiler: transpiler,
@@ -536,14 +549,25 @@ public final class SceneLoader {
                 if let palette = variant.bindings.vertexUBO?.members.first(where: { $0.name == "g_Bones" }),
                    palette.arrayLength == animator.boneCount, palette.arrayStride == 64,
                    palette.dataType == .float4x3,
+                   !useAlpha || variant.bindings.vertexUBO?.members.contains(where: {
+                       // Metal can collapse a one-element std140 array to a
+                       // single scalar. The binder copies only its first four bytes.
+                       $0.name == "g_BonesAlpha" && $0.arrayLength == animator.boneCount &&
+                           (($0.arrayStride == 16 && ($0.dataType == .float || $0.dataType == .float4)) ||
+                            ($0.arrayLength == 1 && $0.arrayStride == 4 && $0.dataType == .float))
+                   }) == true,
                    let buffer = Self.makeSkinInput(mesh: mesh, device: device) {
                     materialPasses = [variant]
                     skinInput = buffer
+                    boundAlpha = useAlpha
                     puppetVertexBuffers = []
                 }
             } catch {
                 logger.warning("Puppet shader palette unavailable; using CPU skinning: \(error.localizedDescription, privacy: .private)")
             }
+        }
+        if (needsAlpha && !boundAlpha) || puppetAnimator?.hasInvalidAlphaTrack == true {
+            diagnostics.record(.puppetOpacity, object: obj.id)
         }
         if materialPasses.isEmpty && transpiler.toolsAvailable {
             do {
@@ -1239,11 +1263,24 @@ public final class SceneLoader {
 
         // A loose uniform array consumes one Metal argument slot per bone
         // with glslang -G. Make it a single reflected std140 palette instead.
-        let vertexProgram = bindSkinAttributes ? vertSource.replacingOccurrences(
-            of: #"\buniform\s+mat4x3\s+g_Bones\s*\[\s*BONECOUNT\s*\]\s*;"#,
-            with: "layout(std140) uniform WESkinPalette { mat4x3 g_Bones[BONECOUNT]; };",
-            options: .regularExpression
-        ) : vertSource
+        var vertexProgram = vertSource
+        if bindSkinAttributes {
+            var members = "mat4x3 g_Bones[BONECOUNT];"
+            if comboOverrides["SKINNING_ALPHA"] == 1 {
+                // The binder reflects a single vertex block, so keep both
+                // arrays together instead of emitting a second binding.
+                vertexProgram = vertexProgram.replacingOccurrences(
+                    of: #"\buniform\s+float\s+g_BonesAlpha\s*\[\s*BONECOUNT\s*\]\s*;"#,
+                    with: "", options: .regularExpression
+                )
+                members += " float g_BonesAlpha[BONECOUNT];"
+            }
+            vertexProgram = vertexProgram.replacingOccurrences(
+                of: #"\buniform\s+mat4x3\s+g_Bones\s*\[\s*BONECOUNT\s*\]\s*;"#,
+                with: "layout(std140) uniform WESkinPalette { \(members) };",
+                options: .regularExpression
+            )
+        }
         let vertInput = WPEShaderPreprocessor.Input(
             source: vertexProgram, stage: .vertex,
             defines: resolvedCombos, resolveInclude: includeResolver
