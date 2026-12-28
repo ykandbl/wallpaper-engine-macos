@@ -311,6 +311,60 @@ final class ShaderPolyfillHLSLIntegerStepTests: XCTestCase {
         )
     }
 
+    func testFloatSubscriptIndicesAndElifSemicolonsCompileAcrossAudioSampleCombos() throws {
+        let glslang = TestEnvironment.tool("glslangValidator")
+        guard FileManager.default.isExecutableFile(atPath: glslang) else {
+            throw XCTSkip("glslangValidator is not installed at \(glslang)")
+        }
+
+        let source = """
+        uniform float u_band;
+        #if AUDIOSAMPLES == 16
+        layout(std140) uniform _AudioSpectrumBlock { float g_AudioSpectrum16Left[16]; float g_AudioSpectrum16Right[16]; };
+        #elif AUDIOSAMPLES == 32
+        layout(std140) uniform _AudioSpectrumBlock { float g_AudioSpectrum32Left[32]; float g_AudioSpectrum32Right[32]; };
+        #elif AUDIOSAMPLES == 64
+        layout(std140) uniform _AudioSpectrumBlock { float g_AudioSpectrum64Left[64]; float g_AudioSpectrum64Right[64]; };
+        #endif
+        varying vec2 v_TexCoord;
+
+        void main() {
+        #if AUDIOSAMPLES == 16
+            float left[AUDIOSAMPLES] = g_AudioSpectrum16Left;
+            float right[AUDIOSAMPLES] = g_AudioSpectrum16Right;
+        #elif AUDIOSAMPLES == 32;
+            float left[AUDIOSAMPLES] = g_AudioSpectrum32Left;
+            float right[AUDIOSAMPLES] = g_AudioSpectrum32Right;
+        #elif AUDIOSAMPLES == 64;
+            float left[AUDIOSAMPLES] = g_AudioSpectrum64Left;
+            float right[AUDIOSAMPLES] = g_AudioSpectrum64Right;
+        #endif
+            float i = floor(v_TexCoord.x * float(AUDIOSAMPLES));
+            int exactIndex = 0;
+            float l = mix(left[i], right[i], 0.5) + left[u_band] + right[exactIndex];
+            gl_FragColor = vec4(l);
+        }
+        """
+
+        for samples in [16, 32, 64] {
+            let output = try WPEShaderPreprocessor.preprocess(.init(
+                source: source,
+                stage: .fragment,
+                defines: ["AUDIOSAMPLES": samples],
+                resolveInclude: { _ in "" }
+            )).glsl330
+            XCTAssertTrue(output.contains("mix(left[int(i)], right[int(i)], 0.5)"))
+            XCTAssertTrue(output.contains("left[int(u_band)]"))
+            XCTAssertTrue(output.contains("right[exactIndex]"))
+            XCTAssertFalse(output.contains("== 32;"))
+            try assertGlslangAccepts(
+                output,
+                executable: glslang,
+                context: "AUDIOSAMPLES=\(samples)"
+            )
+        }
+    }
+
     private func assertGlslangAccepts(
         _ source: String,
         executable: String,

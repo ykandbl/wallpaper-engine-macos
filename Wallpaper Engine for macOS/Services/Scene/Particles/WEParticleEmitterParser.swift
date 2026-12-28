@@ -32,6 +32,7 @@ public struct BoxRandomConfig: Equatable, Sendable {
     public var speedmin: Float
     public var speedmax: Float
     public var instantaneous: Bool
+    public var instantaneousCount: Int
     public var sign: SIMD3<Int32>
     public var delay: Float
     public var duration: Float
@@ -49,6 +50,7 @@ public struct BoxRandomConfig: Equatable, Sendable {
         speedmin: Float = 0,
         speedmax: Float = 0,
         instantaneous: Bool = false,
+        instantaneousCount: Int = 0,
         sign: SIMD3<Int32> = .zero,
         delay: Float = 0,
         duration: Float = 0,
@@ -63,6 +65,7 @@ public struct BoxRandomConfig: Equatable, Sendable {
         self.speedmin = speedmin
         self.speedmax = speedmax
         self.instantaneous = instantaneous
+        self.instantaneousCount = instantaneousCount
         self.sign = sign
         self.delay = delay
         self.duration = duration
@@ -84,6 +87,7 @@ public struct SphereRandomConfig: Equatable, Sendable {
     public var speedmin: Float
     public var speedmax: Float
     public var instantaneous: Bool
+    public var instantaneousCount: Int
     /// Per-axis sign forcing (1 = positive only, -1 = negative only, 0 = both).
     public var sign: SIMD3<Int32>
     public var delay: Float
@@ -102,6 +106,7 @@ public struct SphereRandomConfig: Equatable, Sendable {
         speedmin: Float = 0,
         speedmax: Float = 0,
         instantaneous: Bool = false,
+        instantaneousCount: Int = 0,
         sign: SIMD3<Int32> = .zero,
         delay: Float = 0,
         duration: Float = 0,
@@ -116,6 +121,7 @@ public struct SphereRandomConfig: Equatable, Sendable {
         self.speedmin = speedmin
         self.speedmax = speedmax
         self.instantaneous = instantaneous
+        self.instantaneousCount = instantaneousCount
         self.sign = sign
         self.delay = delay
         self.duration = duration
@@ -172,7 +178,8 @@ public enum WEParticleEmitterParser {
         let rate = extractFloat(props, key: "rate") ?? 10
         let speedmin = extractFloat(props, key: "speedmin") ?? 0
         let speedmax = extractFloat(props, key: "speedmax") ?? 0
-        let instantaneous = extractBool(props, key: "instantaneous") ?? false
+        let rawInstantaneousCount = max(0, props["instantaneous"].flatMap(WEParticleValueExtractor.intValue) ?? 0)
+        let instantaneous = (extractBool(props, key: "instantaneous") ?? false) || rawInstantaneousCount > 0
         let sign = parseSign(props)
         let delay = extractFloat(props, key: "delay") ?? 0
         let duration = extractFloat(props, key: "duration") ?? 0
@@ -187,6 +194,7 @@ public enum WEParticleEmitterParser {
             speedmin: speedmin,
             speedmax: speedmax,
             instantaneous: instantaneous,
+            instantaneousCount: rawInstantaneousCount,
             sign: sign,
             delay: delay,
             duration: duration,
@@ -215,7 +223,8 @@ public enum WEParticleEmitterParser {
         let rate = extractFloat(props, key: "rate") ?? 10
         let speedmin = extractFloat(props, key: "speedmin") ?? 0
         let speedmax = extractFloat(props, key: "speedmax") ?? 0
-        let instantaneous = extractBool(props, key: "instantaneous") ?? false
+        let rawInstantaneousCount = max(0, props["instantaneous"].flatMap(WEParticleValueExtractor.intValue) ?? 0)
+        let instantaneous = (extractBool(props, key: "instantaneous") ?? false) || rawInstantaneousCount > 0
         let sign = parseSign(props)
         let delay = extractFloat(props, key: "delay") ?? 0
         let duration = extractFloat(props, key: "duration") ?? 0
@@ -230,6 +239,7 @@ public enum WEParticleEmitterParser {
             speedmin: speedmin,
             speedmax: speedmax,
             instantaneous: instantaneous,
+            instantaneousCount: rawInstantaneousCount,
             sign: sign,
             delay: delay,
             duration: duration,

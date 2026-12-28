@@ -1881,4 +1881,225 @@ extension SceneScriptHostRuntimeTests {
         _ = engine.tickRuntimePropertyValue(handle: h, property: .alpha, time: 0, deltaTime: 0.03, fps: 30)
         XCTAssertEqual(engine.drainHostActions(), [.playSound("Track"), .stopSound("Track")])
     }
+
+    func testInitializeLayerIfNeededPopulatesSharedStateBeforeFirstUpdate() {
+        let engine = ScriptEngine()
+        let diagnostics = SceneDiagnostics()
+        engine.diagnostics = diagnostics
+        let canvas = SIMD2<Float>(1920, 1080)
+
+        let consumer = engine.createPropertyScript(
+            source: #"""
+            export function init() {
+                shared.primary = new Vec3(1, 0, 0);
+            }
+            export function update() {
+                return shared.primary.mix(shared.background, 0.5);
+            }
+            """#,
+            scriptProperties: [:],
+            initialValue: "0 0 0",
+            layerSeed: layer(id: 680, name: "Rounded Corners"),
+            canvasSize: canvas,
+            property: .color
+        )
+        let producer = engine.createValueScript(
+            source: #"""
+            export function init(value) {
+                shared.background = new Vec3(0, 0, 1);
+                return value;
+            }
+            export function update(value) {
+                return value;
+            }
+            """#,
+            scriptProperties: [:],
+            initialValue: "0 0 1",
+            valueKind: .vec3,
+            propertyName: "color",
+            layerSeed: layer(id: 671, name: "Background"),
+            canvasSize: canvas
+        )
+        engine.identify(consumer, object: 680)
+        engine.identify(producer, object: 671)
+
+        XCTAssertTrue(engine.hasUninitializedLayers)
+        engine.initializeLayerIfNeeded(handle: consumer, time: 0, deltaTime: 1.0 / 60, fps: 60)
+        engine.initializeLayerIfNeeded(handle: producer, time: 0, deltaTime: 1.0 / 60, fps: 60)
+        XCTAssertFalse(engine.hasUninitializedLayers)
+
+        let mixed = engine.tickRuntimePropertyValue(
+            handle: consumer,
+            property: .color,
+            time: 0,
+            deltaTime: 1.0 / 60,
+            fps: 60
+        )
+        XCTAssertEqual(mixed?.resolvedVector3Value, SIMD3<Float>(0.5, 0, 0.5))
+        XCTAssertTrue(diagnostics.snapshot.issues.isEmpty)
+    }
+
+    func testDynamicLayerCreationSortingAndExtraMutations() {
+        let engine = ScriptEngine()
+        let diagnostics = SceneDiagnostics()
+        engine.diagnostics = diagnostics
+        let canvas = SIMD2<Float>(3840, 2160)
+        engine.configureSceneLayers(
+            [
+                layer(id: 10, name: "Background"),
+                layer(id: 185, name: "Simple Visualizer"),
+            ],
+            canvasSize: canvas
+        )
+
+        let handle = engine.createPropertyScript(
+            source: #"""
+            export let __workshopId = '2652493753';
+            var bars = [];
+            export function init() {
+                bars.push(thisLayer);
+                let thisIndex = thisScene.getLayerIndex(thisLayer);
+                for (var i = 1; i < 4; ++i) {
+                    let bar = thisScene.createLayer('models/bar.json');
+                    bar.alignment = 'bottom';
+                    thisScene.sortLayer(bar, thisIndex);
+                    bar.parallaxDepth = new Vec2(0.25, 0.5);
+                    bar.angles = new Vec3(0, 0, -10);
+                    bars.push(bar);
+                }
+            }
+            export function update(value) {
+                for (var i = 0; i < bars.length; ++i) {
+                    bars[i].origin = new Vec3(30 * i, -10, 0);
+                    bars[i].scale = new Vec3(2.5, 10 * (i + 1), 0);
+                }
+                return value;
+            }
+            """#,
+            scriptProperties: [:],
+            initialValue: true,
+            layerSeed: layer(id: 185, name: "Simple Visualizer"),
+            canvasSize: canvas,
+            property: .visible
+        )
+        engine.identify(handle, object: 185)
+
+        engine.initializeLayerIfNeeded(handle: handle, time: 0, deltaTime: 1.0 / 30, fps: 30)
+        let structural = engine.drainStructuralChanges()
+        XCTAssertEqual(structural.createdLayers.count, 3)
+        XCTAssertTrue(structural.createdLayers.allSatisfy {
+            $0.asset == "models/bar.json"
+                && $0.workshopId == "2652493753"
+                && $0.creatorId == 185
+        })
+        let c1 = structural.createdLayers[0].id
+        let c2 = structural.createdLayers[1].id
+        let c3 = structural.createdLayers[2].id
+        XCTAssertEqual(structural.orderedLayerIDs, [10, c3, c2, c1, 185])
+
+        _ = engine.tickRuntimePropertyValue(
+            handle: handle,
+            property: .visible,
+            time: 0,
+            deltaTime: 1.0 / 30,
+            fps: 30
+        )
+        let mutations = engine.drainLayerMutations()
+        let extras = engine.drainExtraLayerMutations()
+        XCTAssertEqual(mutations[c1]?[.origin]?.resolvedVector3Value, SIMD3<Float>(30, -10, 0))
+        XCTAssertEqual(mutations[c3]?[.scale]?.resolvedVector3Value, SIMD3<Float>(2.5, 40, 0))
+        XCTAssertEqual(extras[c1]?.alignment, "bottom")
+        XCTAssertEqual(extras[c1]?.parallaxDepth, SIMD2<Float>(0.25, 0.5))
+        XCTAssertTrue(diagnostics.snapshot.issues.isEmpty)
+    }
+
+    func testFailedPropertyFactoryDoesNotOverrideAuthoredVisibility() {
+        let engine = ScriptEngine()
+        let journal = SceneDiagnostics()
+        engine.diagnostics = journal
+        let canvas = SIMD2<Float>(100, 100)
+        let target = layer(id: 7, name: "Group")
+        engine.configureSceneLayers([target], canvasSize: canvas)
+
+        // The module fails after the host has installed its initial property.
+        // Neither the dirty queue nor the shared layer should retain that seed.
+        for _ in 0..<2 {
+            let failed = engine.createPropertyScript(
+                source: "missingHost.getLayer('Group');", scriptProperties: [:],
+                initialValue: false, layerSeed: target, canvasSize: canvas, property: .visible
+            )
+            engine.identify(failed, object: 7)
+            XCTAssertEqual(failed, kInvalidLayerHandle)
+            XCTAssertNil(engine.drainLayerMutations()[7]?[.visible])
+        }
+        XCTAssertEqual(journal.snapshot.issues.map(\.code), [.scriptCreate])
+
+        let observer = engine.createPropertyScript(
+            source: "export function update() { return thisScene.getLayer('Group').visible; }",
+            scriptProperties: [:], initialValue: false, layerSeed: layer(id: 9, name: "Observer"),
+            canvasSize: canvas, property: .visible
+        )
+        engine.tickLayer(handle: observer, time: 0, deltaTime: 1.0 / 30, fps: 30)
+        XCTAssertEqual(engine.propertyValue(handle: observer, property: .visible), .bool(true))
+    }
+
+    func testFailedFactoryPreservesPendingCrossLayerWrite() {
+        let engine = ScriptEngine()
+        let canvas = SIMD2<Float>(100, 100)
+        let target = layer(id: 7, name: "Group")
+        let writer = layer(id: 8, name: "Writer")
+        engine.configureSceneLayers([target, writer], canvasSize: canvas)
+        let ok = engine.createPropertyScript(
+            source: "thisScene.getLayer('Group').visible = false;", scriptProperties: [:],
+            initialValue: true, layerSeed: writer, canvasSize: canvas, property: .visible
+        )
+        XCTAssertNotEqual(ok, kInvalidLayerHandle)
+        let failed = engine.createPropertyScript(
+            source: "throw new Error('broken module');", scriptProperties: [:],
+            initialValue: true, layerSeed: target, canvasSize: canvas, property: .visible
+        )
+        XCTAssertEqual(failed, kInvalidLayerHandle)
+        XCTAssertEqual(engine.drainLayerMutations()[7]?[.visible], .bool(false))
+        XCTAssertTrue(engine.drainLayerMutations().isEmpty)
+    }
+
+    func testDynamicLayerCreateDestroyInOneBatchOnlyLoadsSurvivors() {
+        let engine = ScriptEngine()
+        let canvas = SIMD2<Float>(100, 100)
+        let root = layer(id: 7, name: "Root")
+        engine.configureSceneLayers([root], canvasSize: canvas)
+        let handle = engine.createPropertyScript(
+            source: #"""
+            let survivor;
+            export function init() {
+                let gone = thisScene.createLayer("models/transient.json");
+                gone.visible = false;
+                survivor = thisScene.createLayer("models/kept.json");
+                thisScene.destroyLayer(gone);
+                thisScene.sortLayer(survivor, 0);
+            }
+            export function update(value) {
+                thisScene.destroyLayer(survivor);
+                return value;
+            }
+            """#,
+            scriptProperties: [:], initialValue: true, layerSeed: root,
+            canvasSize: canvas, property: .visible
+        )
+        engine.initializeLayerIfNeeded(handle: handle, time: 0, deltaTime: 1.0 / 30, fps: 30)
+        let first = engine.drainStructuralChanges()
+        XCTAssertEqual(first.createdLayers.count, 2)
+        XCTAssertEqual(first.liveCreations.map(\.asset), ["models/kept.json"])
+        guard let kept = first.liveCreations.first, let gone = first.destroyedLayerIDs.first else {
+            return XCTFail("Expected one surviving and one destroyed layer")
+        }
+        XCTAssertEqual(first.orderedLayerIDs, [kept.id, 7])
+        XCTAssertNil(engine.drainLayerMutations()[gone])
+        engine.tickLayer(handle: handle, time: 1, deltaTime: 1.0 / 30, fps: 30)
+        let next = engine.drainStructuralChanges()
+        XCTAssertEqual(next.destroyedLayerIDs, [kept.id])
+        XCTAssertEqual(next.orderedLayerIDs, [7])
+        XCTAssertTrue(next.liveCreations.isEmpty)
+        XCTAssertTrue(engine.drainStructuralChanges().isEmpty)
+    }
 }

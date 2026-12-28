@@ -215,11 +215,12 @@ public enum WEPuppetStaticMeshParser {
         var cursor = Cursor(data: data)
         let versionBytes = try cursor.readBytes(count: 9)
         let version = String(bytes: versionBytes.prefix(8), encoding: .ascii) ?? ""
-        guard ["MDLV0017", "MDLV0021", "MDLV0023"].contains(version) else {
+        guard ["MDLV0013", "MDLV0016", "MDLV0017", "MDLV0019", "MDLV0021", "MDLV0023"].contains(version),
+              let modelVersion = Int(version.dropFirst(4)) else {
             throw WEPuppetStaticMeshError.unsupportedVersion(version)
         }
 
-        _ = try cursor.readUInt32() // top-level vertex layout flag
+        let topLevelFlag = try cursor.readUInt32() // top-level vertex layout flag
         _ = try cursor.readUInt32() // always_one
         let meshCount = try cursor.readUInt32()
         guard meshCount == 1 else {
@@ -231,9 +232,11 @@ public enum WEPuppetStaticMeshParser {
         if flagA == 2 {
             _ = try cursor.readUInt32()
         }
-        try cursor.skip(count: 6 * MemoryLayout<Float>.size) // MDLV17+ AABB
+        if modelVersion >= 17 {
+            try cursor.skip(count: 6 * MemoryLayout<Float>.size) // MDLV17+ AABB
+        }
 
-        let meshFlag = try cursor.readUInt32()
+        let meshFlag = modelVersion >= 16 ? try cursor.readUInt32() : topLevelFlag
         guard meshFlag & (uv | uv2) != 0 else {
             throw WEPuppetStaticMeshError.missingPrimaryUV
         }
@@ -303,6 +306,14 @@ public enum WEPuppetStaticMeshParser {
         }
 
         guard cursor.remaining > 0 else {
+            return WEPuppetStaticMesh(vertices: vertices, indices: indices)
+        }
+
+        // Static unrigged models (e.g. MDLV0019) may terminate with a single
+        // zero extension byte and no MDLS section.
+        if cursor.remaining <= 2,
+           cursor.findHeaderOffset(prefix: "MDLS") == nil,
+           cursor.data[cursor.offset..<cursor.data.count].allSatisfy({ $0 == 0 }) {
             return WEPuppetStaticMesh(vertices: vertices, indices: indices)
         }
 
@@ -464,7 +475,8 @@ public enum WEPuppetStaticMeshParser {
         }
         try cursor.seek(to: skeletonOffset)
         let skeletonHeader = try cursor.readHeader()
-        guard ["MDLS0002", "MDLS0003", "MDLS0004"].contains(skeletonHeader) else {
+        guard ["MDLS0001", "MDLS0002", "MDLS0003", "MDLS0004"].contains(skeletonHeader),
+              let skeletonVersion = Int(skeletonHeader.dropFirst(4)) else {
             throw WEPuppetStaticMeshError.unsupportedSkeletonVersion(skeletonHeader)
         }
 
@@ -512,21 +524,23 @@ public enum WEPuppetStaticMeshParser {
         }
 
         // MDLS0002+ extension fields, mirrored from WPMdlParser.cpp.
-        _ = try cursor.readUInt16()
-        if try cursor.readUInt8() != 0 {
-            try cursor.skip(count: boneCount * 16 * MemoryLayout<Float>.size)
-        }
-        let unknownRecordCount = Int(try cursor.readUInt32())
-        guard unknownRecordCount <= 1_000_000 else {
-            throw WEPuppetStaticMeshError.invalidSkeletonData
-        }
-        try cursor.skip(count: unknownRecordCount * 3 * MemoryLayout<UInt32>.size)
-        _ = try cursor.readUInt32()
-        if try cursor.readUInt8() != 0 {
-            try cursor.skip(count: boneCount * (3 + 16) * MemoryLayout<Float>.size)
-        }
-        if try cursor.readUInt8() != 0 {
-            try cursor.skip(count: boneCount * MemoryLayout<UInt32>.size)
+        if skeletonVersion >= 2 {
+            _ = try cursor.readUInt16()
+            if try cursor.readUInt8() != 0 {
+                try cursor.skip(count: boneCount * 16 * MemoryLayout<Float>.size)
+            }
+            let unknownRecordCount = Int(try cursor.readUInt32())
+            guard unknownRecordCount <= 1_000_000 else {
+                throw WEPuppetStaticMeshError.invalidSkeletonData
+            }
+            try cursor.skip(count: unknownRecordCount * 3 * MemoryLayout<UInt32>.size)
+            _ = try cursor.readUInt32()
+            if try cursor.readUInt8() != 0 {
+                try cursor.skip(count: boneCount * (3 + 16) * MemoryLayout<Float>.size)
+            }
+            if try cursor.readUInt8() != 0 {
+                try cursor.skip(count: boneCount * MemoryLayout<UInt32>.size)
+            }
         }
 
         guard let animationOffset = cursor.findHeaderOffset(prefix: "MDLA") else {
@@ -550,7 +564,8 @@ public enum WEPuppetStaticMeshParser {
         )) ?? []
         try cursor.seek(to: animationOffset)
         let animationHeader = try cursor.readHeader()
-        guard ["MDLA0004", "MDLA0006"].contains(animationHeader) else {
+        guard ["MDLA0001", "MDLA0003", "MDLA0004", "MDLA0005", "MDLA0006"].contains(animationHeader),
+              let animationVersion = Int(animationHeader.dropFirst(4)) else {
             throw WEPuppetStaticMeshError.unsupportedAnimationVersion(animationHeader)
         }
 
@@ -564,10 +579,10 @@ public enum WEPuppetStaticMeshParser {
         var animationIDs = Set<Int>()
         animations.reserveCapacity(animationCount)
         for clip in 0..<animationCount {
-            // MDLA6 writers may put a byte-padded trailer between tracks.
+            // MDLA3+ writers may put a byte-padded trailer between tracks.
             // Only realign a run of zeros when a complete clip header follows;
             // don't truncate aligned IDs such as 256 to their high byte.
-            if clip > 0, animationHeader == "MDLA0006" {
+            if clip > 0, animationVersion >= 3 {
                 cursor.skipAnimationPadding(boneCount: boneCount)
             }
             var animationID: Int32 = 0
@@ -627,7 +642,7 @@ public enum WEPuppetStaticMeshParser {
                 framesByBone.append(frames)
             }
 
-            // MDLA0006 optional metadata records after every animation.
+            // Optional metadata records after every animation.
             let metadataCount = Int(try cursor.readUInt32())
             guard metadataCount <= 1_000_000 else {
                 throw WEPuppetStaticMeshError.invalidAnimationData
@@ -635,6 +650,48 @@ public enum WEPuppetStaticMeshParser {
             for _ in 0..<metadataCount {
                 _ = try cursor.readFloat()
                 _ = try cursor.readCString()
+            }
+
+            // MDLA0003+ optional per-bone auxiliary float track (1-byte flag,
+            // followed by boneIndex:Int32 + byteCount:UInt32 + floats per bone).
+            // Probe for a valid per-bone float block before consuming the flag
+            // byte so an unpadded back-to-back clip (or a 256-aligned clip ID
+            // whose low byte is 0x00) is never misread as the flag.
+            if animationVersion >= 3, cursor.remaining > 0 {
+                let savedOffset = cursor.offset
+                let extraTrackFlag = try cursor.readUInt8()
+                if extraTrackFlag == 1 {
+                    var probe = cursor
+                    var validTrack = true
+                    for boneIndex in 0..<animatedBoneCount {
+                        guard let trackBone = try? probe.readInt32(),
+                              trackBone == Int32(boneIndex),
+                              let extraByteCountRaw = try? probe.readUInt32() else {
+                            validTrack = false
+                            break
+                        }
+                        let extraByteCount = Int(extraByteCountRaw)
+                        guard extraByteCount > 0,
+                              extraByteCount % 4 == 0,
+                              extraByteCount / 4 >= length,
+                              extraByteCount <= 4_000_000,
+                              (try? probe.skip(count: extraByteCount)) != nil else {
+                            validTrack = false
+                            break
+                        }
+                    }
+                    if validTrack {
+                        cursor = probe
+                    } else {
+                        try cursor.seek(to: savedOffset)
+                    }
+                } else if extraTrackFlag != 0 {
+                    try cursor.seek(to: savedOffset)
+                } else {
+                    // Do not consume a 0x00 byte if it is the low byte of the
+                    // next clip's 4-byte animationID (e.g. padding == 32, ID == 256).
+                    try cursor.seek(to: savedOffset)
+                }
             }
 
             guard animationIDs.insert(Int(animationID)).inserted else {

@@ -542,4 +542,99 @@ final class ParticleEventFollowTests: XCTestCase {
             XCTAssertEqual(child.activeParticles[i].position.y, 0, accuracy: 0.01)
         }
     }
+
+    // MARK: - EventSpawn child burst emission & parent-death independence
+
+    func test_eventSpawnEmitsInstantaneousBurstPerParentSpawnAndSurvivesParentDeath() throws {
+        let parent = makeParent(maxCount: 16)
+        parent.enableEventSpawnTracking()
+
+        let rawEmitters = [
+            WEParticleEmitter(
+                name: "sphererandom",
+                properties: [
+                    "distancemin": .int(0),
+                    "distancemax": .int(0),
+                    "instantaneous": .int(7),
+                    "rate": .int(0),
+                ]
+            )
+        ]
+        let parsedEmitters = WEParticleEmitterParser.parse(rawEmitters)
+        guard case .sphereRandom(let sphereCfg)? = parsedEmitters.first else {
+            return XCTFail("Expected sphererandom emitter")
+        }
+        XCTAssertTrue(sphereCfg.instantaneous)
+        XCTAssertEqual(sphereCfg.instantaneousCount, 7)
+
+        let child = WEParticleSimulator(
+            maxCount: 64,
+            emitters: parsedEmitters,
+            initializers: [.lifetimeRandom(min: 2.0, max: 2.0)],
+            operators: [],
+            origin: SIMD3<Float>(999, 999, 0),
+            objectScale: SIMD3<Float>(2, 2, 2),
+            spritesheet: nil,
+            seed: 4242,
+            particleFlags: 0,
+            controlPointDefs: []
+        )
+        child.eventSpawnParentSystem = parent
+        child.eventSpawnCursor = parent.totalEventSpawns
+
+        let dt: Float = 1.0 / 60.0
+        // No parent spawns yet -> child must not self-emit at its own origin.
+        for _ in 0..<5 { child.update(dt: dt) }
+        XCTAssertEqual(child.activeCount, 0)
+
+        // Spawn 2 parent particles at distinct world positions.
+        let p0 = SIMD3<Float>(120, -240, 0)
+        let p1 = SIMD3<Float>(-360, 480, 0)
+        parent._testInjectParticles(at: [p0, p1], lifetime: 0.2)
+        child.update(dt: dt)
+
+        // 2 parent spawns * burst of 7 = 14 child particles anchored at p0 and p1.
+        XCTAssertEqual(child.activeCount, 14)
+        for i in 0..<7 {
+            XCTAssertEqual(child.activeParticles[i].position.x, p0.x, accuracy: 0.001)
+            XCTAssertEqual(child.activeParticles[i].position.y, p0.y, accuracy: 0.001)
+        }
+        for i in 7..<14 {
+            XCTAssertEqual(child.activeParticles[i].position.x, p1.x, accuracy: 0.001)
+            XCTAssertEqual(child.activeParticles[i].position.y, p1.y, accuracy: 0.001)
+        }
+
+        // Subsequent frames with no new parent spawns emit 0 additional particles,
+        // and killing both parent particles leaves all 14 child particles alive.
+        parent._testKillSlot(1)
+        parent._testKillSlot(0)
+        XCTAssertEqual(parent.activeCount, 0)
+        for _ in 0..<10 { child.update(dt: dt) }
+        XCTAssertEqual(child.activeCount, 14)
+    }
+
+    func testEventSpawnUsesEachEmitterPerParentAndRespectsCapacity() {
+        let parent = makeParent()
+        parent.enableEventSpawnTracking()
+        let child = WEParticleSimulator(
+            maxCount: 5,
+            emitters: [
+                .boxRandom(BoxRandomConfig(
+                    origin: SIMD3<Float>(10, 0, 0), distancemax: .zero,
+                    rate: 0, instantaneous: true, instantaneousCount: 1
+                )),
+                .sphereRandom(SphereRandomConfig(
+                    origin: SIMD3<Float>(80, 0, 0), distancemax: .zero,
+                    rate: 0, instantaneous: true, instantaneousCount: 2
+                ))
+            ],
+            initializers: [.lifetimeRandom(min: 2, max: 2)],
+            operators: [], origin: .zero, spritesheet: nil, seed: 42
+        )
+        child.eventSpawnParentSystem = parent
+        parent._testInjectParticles(at: [.zero, SIMD3<Float>(100, 0, 0)])
+        child.update(dt: 1.0 / 60)
+        XCTAssertEqual(child.activeParticles.map { $0.position.x }, [10, 80, 80, 110, 180])
+        XCTAssertEqual(child.eventSpawnCursor, parent.totalEventSpawns)
+    }
 }

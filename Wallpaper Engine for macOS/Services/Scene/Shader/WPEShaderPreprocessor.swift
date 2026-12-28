@@ -96,6 +96,7 @@ public enum WPEShaderPreprocessor {
         source = polyfillActiveReservedWord(source)
 
         source = polyfillSpecConstantEndifMismatch(source)
+        source = polyfillDirectiveTrailingSemicolon(source)
 
         // Step 2.9: Make HLSL-style modulo assignments to scalar
         // integer declarations explicit. Workshop shaders can rely on
@@ -113,13 +114,14 @@ public enum WPEShaderPreprocessor {
         source = polyfillHLSLIntegerModuloAssignments(source)
 
         // Steps 2.10–2.11: Preserve integer `step()` gates as integers while
-        // making HLSL's implicit result casts and bool-to-number compound
-        // conversions explicit.
-        // Both rules share one scoped lexical pass in production.
+        // making HLSL's implicit result casts, bool-to-number compound
+        // conversions, and float-subscript array indices explicit.
+        // All rules share one scoped lexical pass in production.
         source = polyfillHLSLNumericCompatibility(
             source,
             convertIntegerStepGates: true,
-            convertBooleanCompounds: true
+            convertBooleanCompounds: true,
+            convertFloatSubscripts: true
         )
 
         // Step 2.12: HLSL broadcasts a leading scalar in max(scalar,
@@ -1271,6 +1273,47 @@ public enum WPEShaderPreprocessor {
         return lines.joined(separator: "\n")
     }
 
+    /// Strips a trailing semicolon on `#if` / `#elif` preprocessor lines
+    /// (for example `#elif AUDIOSAMPLES == 32;`) that DirectX HLSL tolerates
+    /// or skips in inactive branches, while GLSL rejects as unexpected tokens
+    /// following a preprocessor directive.
+    public static func polyfillDirectiveTrailingSemicolon(_ source: String) -> String {
+        var lines = source.components(separatedBy: "\n")
+        var inBlockComment = false
+
+        for lineIndex in lines.indices {
+            let original = Array(lines[lineIndex])
+            let visible = maskCommentsPreservingColumns(
+                in: original,
+                inBlockComment: &inBlockComment
+            )
+            guard let firstCode = visible.firstIndex(where: { !$0.isWhitespace }),
+                  visible[firstCode] == "#" else {
+                continue
+            }
+            var j = firstCode + 1
+            while j < visible.count && (visible[j] == " " || visible[j] == "\t") {
+                j += 1
+            }
+            var k = j
+            while k < visible.count && visible[k].isLetter {
+                k += 1
+            }
+            let directive = String(visible[j..<k])
+            guard directive == "if" || directive == "elif" else { continue }
+            var end = visible.count
+            while end > k && visible[end - 1].isWhitespace {
+                end -= 1
+            }
+            guard end > k, visible[end - 1] == ";" else { continue }
+            var rewritten = original
+            rewritten.remove(at: end - 1)
+            lines[lineIndex] = String(rewritten)
+        }
+
+        return lines.joined(separator: "\n")
+    }
+
     // MARK: - Polyfill: HLSL numeric conversions around `%` (Step 2.9)
 
     /// Rewrites a conservative HLSL-dialect declaration shape that
@@ -1580,7 +1623,8 @@ public enum WPEShaderPreprocessor {
         polyfillHLSLNumericCompatibility(
             source,
             convertIntegerStepGates: true,
-            convertBooleanCompounds: false
+            convertBooleanCompounds: false,
+            convertFloatSubscripts: false
         )
     }
 
@@ -1609,19 +1653,43 @@ public enum WPEShaderPreprocessor {
         polyfillHLSLNumericCompatibility(
             source,
             convertIntegerStepGates: false,
-            convertBooleanCompounds: true
+            convertBooleanCompounds: true,
+            convertFloatSubscripts: false
         )
     }
 
-    /// Shared lexical pass for Steps 2.10 and 2.11. Keeping the two public
-    /// entry points is useful for focused regression tests, while production
-    /// enables both options here so comments, declarations, and brace scopes
-    /// are scanned only once.
+    /// Makes HLSL's implicit float-to-int array subscript conversion explicit
+    /// when the subscript expression is a bare identifier proven to resolve to
+    /// a `float` variable or `uniform float` in the current lexical scope:
+    ///
+    ///     float i = floor(v_TexCoord.x * len);
+    ///     float l = mix(left[i], right[i], 0.5);
+    ///
+    /// becomes:
+    ///
+    ///     float l = mix(left[int(i)], right[int(i)], 0.5);
+    public static func polyfillHLSLFloatSubscriptIndices(_ source: String) -> String {
+        polyfillHLSLNumericCompatibility(
+            source,
+            convertIntegerStepGates: false,
+            convertBooleanCompounds: false,
+            convertFloatSubscripts: true
+        )
+    }
+
+    /// Shared lexical pass for Steps 2.10, 2.11, and float array subscripts.
+    /// Keeping the public entry points is useful for focused regression tests,
+    /// while production enables all options here so comments, declarations, and
+    /// brace scopes are scanned only once.
     private static func polyfillHLSLNumericCompatibility(
         _ source: String,
         convertIntegerStepGates: Bool,
-        convertBooleanCompounds: Bool
+        convertBooleanCompounds: Bool,
+        convertFloatSubscripts: Bool = false
     ) -> String {
+        let floatUniforms = convertFloatSubscripts
+            ? collectFloatUniformNames(in: source)
+            : []
         let originalLines = source.components(separatedBy: "\n").map(Array.init)
         var visibleLines: [[Character]] = []
         visibleLines.reserveCapacity(originalLines.count)
@@ -1804,6 +1872,67 @@ public enum WPEShaderPreprocessor {
                     compound.rhsRange,
                     "\(targetType)(\(originalRHS))"
                 ))
+            }
+
+            if convertFloatSubscripts,
+               let firstCode = visible.firstIndex(where: { !$0.isWhitespace }),
+               visible[firstCode] != "#" {
+                var cursor = firstCode
+                while cursor < visible.count {
+                    guard visible[cursor] == "[",
+                          let closeBracket = matchingDelimiter(
+                            in: visible,
+                            openingAt: cursor,
+                            open: "[",
+                            close: "]",
+                            upperBound: visible.count
+                          ) else {
+                        cursor += 1
+                        continue
+                    }
+                    var prev = cursor
+                    while prev > firstCode && visible[prev - 1].isWhitespace {
+                        prev -= 1
+                    }
+                    let isSubscript = prev > firstCode && (
+                        isIdentContChar(visible[prev - 1])
+                            || visible[prev - 1] == "]"
+                            || visible[prev - 1] == ")"
+                    )
+                    if isSubscript,
+                       let innerRange = trimmedCharacterRange(
+                        in: visible,
+                        lowerBound: cursor + 1,
+                        upperBound: closeBracket
+                       ) {
+                        let candidate = String(visible[innerRange])
+                        if isGLSLIdentifier(candidate) {
+                            let nearest = nearestScopedBindings(
+                                named: candidate,
+                                at: scopePath,
+                                through: lineIndex,
+                                from: numericBindings
+                            )
+                            let isScopedFloat = !nearest.isEmpty
+                                && nearest.allSatisfy { $0.type == "float" }
+                            let isUniformFloat = nearest.isEmpty
+                                && floatUniforms.contains(candidate)
+                            if (isScopedFloat || isUniformFloat)
+                                && !replacements.contains(where: {
+                                    $0.range.overlaps(innerRange)
+                                }) {
+                                let originalIdent = String(
+                                    originalLines[lineIndex][innerRange]
+                                )
+                                replacements.append((
+                                    innerRange,
+                                    "int(\(originalIdent))"
+                                ))
+                            }
+                        }
+                    }
+                    cursor += 1
+                }
             }
 
             for replacement in replacements.sorted(by: {

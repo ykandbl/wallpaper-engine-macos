@@ -125,6 +125,174 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         XCTAssertEqual(mesh.rig?.animations.map(\.id), [7])
     }
 
+    func testParsesMDLV13WithoutAABBAndMeshFlagUsingMDLS1AndMDLA1() throws {
+        var data = Data("MDLV0013\0".utf8)
+        append(UInt32(0x0180_0009), to: &data) // top-level flag carries UV + skinning
+        append(UInt32(1), to: &data)
+        append(UInt32(1), to: &data)
+        data.append(Data("materials/legacy13.json\0".utf8))
+        append(UInt32(0), to: &data)
+        // No AABB and no per-mesh flag in MDLV0013; vertex bytes follow directly.
+        // 0x0180_0009 has pos(12) + skinBlend(16) + skinWeight(16) + uv(8) = 52 bytes.
+        append(UInt32(52), to: &data)
+        for value: Float in [0, 0, 0] { append(value, to: &data) }
+        for value: UInt32 in [0, 0, 0, 0] { append(value, to: &data) }
+        for value: Float in [1, 0, 0, 0] { append(value, to: &data) }
+        for value: Float in [0.5, 0.5] { append(value, to: &data) }
+        append(UInt32(6), to: &data)
+        for value: UInt16 in [0, 0, 0] { append(value, to: &data) }
+
+        // MDLS0001 has no MDLS0002+ trailing extension fields.
+        data.append(Data("MDLS0001\0".utf8))
+        append(UInt32(0), to: &data)
+        append(UInt16(1), to: &data)
+        append(UInt16(0), to: &data)
+        data.append(Data("\0".utf8))
+        append(UInt32(1), to: &data)
+        append(UInt32.max, to: &data)
+        append(UInt32(64), to: &data)
+        for value: Float in [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1,
+        ] { append(value, to: &data) }
+        data.append(Data("\0".utf8))
+
+        data.append(Data("MDLA0001\0".utf8))
+        append(UInt32(0), to: &data)
+        append(UInt32(1), to: &data)
+        append(Int32(111), to: &data)
+        append(UInt32(0), to: &data)
+        data.append(Data("idle\0".utf8))
+        data.append(Data("loop\0".utf8))
+        append(Float(30), to: &data)
+        append(Int32(2), to: &data)
+        append(UInt32(0), to: &data)
+        append(UInt32(1), to: &data)
+        append(Int32(0), to: &data)
+        append(UInt32(2 * 36), to: &data)
+        appendFrame(positionX: 0, to: &data)
+        appendFrame(positionX: 4, to: &data)
+        append(UInt32(0), to: &data)
+
+        let mesh = try WEPuppetStaticMeshParser.parse(data)
+        XCTAssertNil(mesh.rigIssue)
+        XCTAssertEqual(mesh.vertices.count, 1)
+        XCTAssertEqual(mesh.rig?.bones.count, 1)
+        XCTAssertEqual(mesh.rig?.animations.map(\.id), [111])
+
+        let animator = try WEPuppetAnimator(
+            mesh: mesh,
+            layers: [WEPuppetAnimationLayer(animation: .int(111))]
+        )
+        let deformed = animator.advance(deltaTime: 1.0 / 60.0)
+        XCTAssertEqual(deformed[0].x, 2, accuracy: 0.001)
+    }
+
+    func testParsesMDLV16AndMDLA3WithAuxiliaryBoneFloatTrack() throws {
+        var data = Data("MDLV0016\0".utf8)
+        append(UInt32(0x0180_0009), to: &data)
+        append(UInt32(1), to: &data)
+        append(UInt32(1), to: &data)
+        data.append(Data("materials/legacy16.json\0".utf8))
+        append(UInt32(4), to: &data)
+        // MDLV0016 has per-mesh flag, no AABB.
+        append(UInt32(0x0180_0008), to: &data)
+        append(UInt32(52), to: &data)
+        for value: Float in [0, 0, 0] { append(value, to: &data) }
+        for value: UInt32 in [0, 0, 0, 0] { append(value, to: &data) }
+        for value: Float in [1, 0, 0, 0] { append(value, to: &data) }
+        for value: Float in [0.25, 0.75] { append(value, to: &data) }
+        append(UInt32(6), to: &data)
+        for value: UInt16 in [0, 0, 0] { append(value, to: &data) }
+
+        data.append(Data("MDLS0002\0".utf8))
+        append(UInt32(0), to: &data)
+        append(UInt16(1), to: &data)
+        append(UInt16(0), to: &data)
+        data.append(Data("\0".utf8))
+        append(UInt32(0), to: &data)
+        append(UInt32.max, to: &data)
+        append(UInt32(64), to: &data)
+        for value: Float in [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1,
+        ] { append(value, to: &data) }
+        data.append(Data("\0".utf8))
+        append(UInt16(0), to: &data)
+        data.append(0)
+        append(UInt32(0), to: &data)
+        append(UInt32(0), to: &data)
+        data.append(0)
+        data.append(0)
+
+        data.append(Data("MDLA0003\0".utf8))
+        append(UInt32(0), to: &data)
+        append(UInt32(2), to: &data)
+
+        // Clip 1 with auxiliary float track (flag == 1)
+        append(Int32(267), to: &data)
+        append(UInt32(0), to: &data)
+        data.append(Data("clip1\0".utf8))
+        data.append(Data("loop\0".utf8))
+        append(Float(30), to: &data)
+        append(Int32(2), to: &data)
+        append(UInt32(0), to: &data)
+        append(UInt32(1), to: &data)
+        append(Int32(0), to: &data)
+        append(UInt32(2 * 36), to: &data)
+        appendFrame(positionX: 0, to: &data)
+        appendFrame(positionX: 2, to: &data)
+        append(UInt32(0), to: &data) // metadataCount
+        data.append(1) // extraTrackFlag == 1
+        append(Int32(0), to: &data)
+        append(UInt32(12), to: &data)
+        for value: Float in [1, 1, 1] { append(value, to: &data) }
+        data.append(Data([0, 0, 0, 0, 0])) // 5-byte trailer
+
+        // Clip 2 after auxiliary track
+        append(Int32(268), to: &data)
+        append(UInt32(0), to: &data)
+        data.append(Data("clip2\0".utf8))
+        data.append(Data("loop\0".utf8))
+        append(Float(30), to: &data)
+        append(Int32(2), to: &data)
+        append(UInt32(0), to: &data)
+        append(UInt32(1), to: &data)
+        append(Int32(0), to: &data)
+        append(UInt32(2 * 36), to: &data)
+        appendFrame(positionX: 0, to: &data)
+        appendFrame(positionX: 6, to: &data)
+        append(UInt32(0), to: &data)
+        data.append(0) // extraTrackFlag == 0
+
+        let mesh = try WEPuppetStaticMeshParser.parse(data)
+        XCTAssertNil(mesh.rigIssue)
+        XCTAssertEqual(mesh.rig?.animations.map(\.id), [267, 268])
+    }
+
+    func testParsesStaticMDLV19WithTrailingZeroExtensionByteAndMDLA5() throws {
+        var static19 = makeStaticMDLV23(modelHeader: "MDLV0019")
+        static19.append(0) // single trailing 0x00 without MDLS
+        let staticMesh = try WEPuppetStaticMeshParser.parse(static19)
+        XCTAssertNil(staticMesh.rig)
+        XCTAssertNil(staticMesh.rigIssue)
+        XCTAssertEqual(staticMesh.vertices.count, 1)
+
+        let animated19 = try WEPuppetStaticMeshParser.parse(
+            makeAnimatedMDLV23(
+                modelHeader: "MDLV0019",
+                skeletonHeader: "MDLS0002",
+                animationHeader: "MDLA0005"
+            )
+        )
+        XCTAssertNil(animated19.rigIssue)
+        XCTAssertEqual(animated19.rig?.animations.map(\.id), [7])
+    }
+
     func testMalformedRigPreservesTheValidStaticMesh() throws {
         var data = makeStaticMDLV23()
         data.append(Data("MDLS0004\0".utf8))

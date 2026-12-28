@@ -197,6 +197,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         // frame; global destruction here would corrupt the staging scene.
         loadedScene?.destroyActivatedTextScripts()
         self.loadedScene = scene
+        self.observedSceneStructuralGeneration = scene?.structuralGeneration ?? 0
         runtimeTextVertexBuffers.removeAll(keepingCapacity: false)
         runtimeTextModelMatrices.removeAll(keepingCapacity: false)
         runtimeTextQuadSizes.removeAll(keepingCapacity: false)
@@ -1490,6 +1491,14 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         if !scriptActions.isEmpty {
             handleScriptHostActions(scriptActions)
         }
+        if scene.structuralGeneration != observedSceneStructuralGeneration {
+            observedSceneStructuralGeneration = scene.structuralGeneration
+            rebuildActiveVideoTexturePlayers(from: scene)
+            rebuildMergedConstantsCache(reason: "dynamic layer mutation")
+            rebuildDirectMaterialScenePlan(reason: "dynamic layer mutation")
+            rebuildEffectTargetAllocationMode(reason: "dynamic layer mutation")
+            rebuildStaticEffectPrefixPlans(reason: "dynamic layer mutation")
+        }
         // Rebuilding the scene hierarchy allocates transform scratch storage
         // and resolver dictionaries. It is only needed when a transform or
         // visibility source can change at runtime; text/color/effect scripts
@@ -2495,9 +2504,17 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             // change; the `??` reference fallback is hardening for the
             // (unreachable in practice) case where setScene hasn't run
             // yet or the cache was cleared.
-            let mergedMaterialConstants = mergedConstantsCache[obj.id]?.materialPassConstants[passIdx]
+            var mergedMaterialConstants = mergedConstantsCache[obj.id]?.materialPassConstants[passIdx]
                 ?? matPass.constantValues
                     .resolvingUserProperties(userPropertyOverrides)
+            if let scriptedMaterialConstants = loadedScene?.scriptedMaterialConstants(
+                objectId: obj.id,
+                passIndex: passIdx
+            ), !scriptedMaterialConstants.isEmpty {
+                for (name, value) in scriptedMaterialConstants {
+                    mergedMaterialConstants[name] = value
+                }
+            }
             WEUniformBinder.bind(
                 encoder: encoder,
                 bindings: matPass.bindings,
@@ -3506,6 +3523,17 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         guard !scene.scriptedTextStates.isEmpty else { return }
 
         let elapsed = Double(sceneTime.time)
+        for state in scene.scriptedTextStates {
+            if let handle = state.handle,
+               scene.scriptEngine?.hasUninitializedLayer(handle) == true {
+                scene.scriptEngine?.initializeLayerIfNeeded(
+                    handle: handle,
+                    time: elapsed,
+                    deltaTime: deltaTime,
+                    fps: fps
+                )
+            }
+        }
         let handleCount = scene.scriptedTextStates.reduce(into: 0) {
             if $1.handle != nil { $0 += 1 }
         }
@@ -4891,6 +4919,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     private var didLogParticleSkip: Set<Int> = []
 
     private var loadedScene: WELoadedScene?
+    private var observedSceneStructuralGeneration: UInt64 = 0
     private var runtimeTextVertexBuffers: [Int: MTLBuffer] = [:]
     private var runtimeTextModelMatrices: [Int: simd_float4x4] = [:]
     private var runtimeTextQuadSizes: [Int: SIMD2<Float>] = [:]

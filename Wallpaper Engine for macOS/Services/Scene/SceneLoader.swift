@@ -308,6 +308,20 @@ public final class SceneLoader {
         loadedScene.pendingScriptedTextStates = pendingScriptedTextStates
         loadedScene.textureDownsampleFactor = textureDownsampleFactor
         loadedScene.particleQualityMultiplier = Self.qualityMultiplier(for: qualityConfig.particleQuality)
+        loadedScene.dynamicImageObjectLoader = { [self] dynamicObj in
+            try self.loadImageObject(
+                dynamicObj,
+                resolver: resolver,
+                device: device,
+                projection: projection,
+                transpiler: transpiler,
+                fallbackPipeline: fallbackPipeline,
+                logger: logger,
+                effectiveVisibility: WEEffectiveVisibility(rules: [dynamicObj.visibilityRule]),
+                scriptedBones: scriptedBones,
+                resolvedModelMatrix: nil
+            )
+        }
 
         // 10. Parse supportsaudioprocessing from project.json.
         // The flag lives in project.json under "general.supportsaudioprocessing".

@@ -208,6 +208,40 @@ public final class WEParticleSimulator: @unchecked Sendable {
 
     public var eventFollowHeartbeatCooldown: Float = 0
 
+    // MARK: - EventSpawn state
+
+    /// Parent simulator weak reference for `type == "eventspawn"` children.
+    /// When non-nil, the child suppresses continuous self-emission and instead
+    /// emits its burst at each newly spawned parent particle's world position.
+    public weak var eventSpawnParentSystem: WEParticleSimulator?
+
+    /// Next parent spawn sequence index to consume on the child side.
+    public var eventSpawnCursor: UInt64 = 0
+
+    /// Pre-allocated ring buffer of recent spawn world positions on the parent
+    /// side (nil unless at least one `eventspawn` child links to this parent).
+    public var eventSpawnRing: [SIMD3<Float>]?
+
+    /// Monotonically increasing total spawn count recorded into `eventSpawnRing`.
+    public private(set) var totalEventSpawns: UInt64 = 0
+
+    public func enableEventSpawnTracking() {
+        guard eventSpawnRing == nil else { return }
+        let capacity = max(64, maxCount * 2)
+        eventSpawnRing = Array(repeating: .zero, count: capacity)
+        totalEventSpawns = 0
+    }
+
+    @inline(__always)
+    private func recordEventSpawn(at position: SIMD3<Float>) {
+        guard eventSpawnRing != nil else { return }
+        let capacity = eventSpawnRing!.count
+        guard capacity > 0 else { return }
+        let slot = Int(totalEventSpawns % UInt64(capacity))
+        eventSpawnRing![slot] = position
+        totalEventSpawns &+= 1
+    }
+
     // MARK: - State
 
     public private(set) var particles: [Particle]
@@ -327,6 +361,8 @@ public final class WEParticleSimulator: @unchecked Sendable {
         if !emissionSuppressed {
             if eventFollowParentSystem != nil {
                 runEventFollowEmits(dt: dt)
+            } else if eventSpawnParentSystem != nil {
+                runEventSpawnEmits()
             } else {
                 runEmitters(dt: dt)
             }
@@ -468,6 +504,8 @@ public final class WEParticleSimulator: @unchecked Sendable {
         for i in 0..<sequenceCounters.count {
             sequenceCounters[i] = 0
         }
+        totalEventSpawns = 0
+        eventSpawnCursor = 0
     }
 
 
@@ -483,6 +521,7 @@ public final class WEParticleSimulator: @unchecked Sendable {
             p.lifetime = lifetime
             p.age = 0
             particleSpawnGeneration?[activeCount] &+= 1
+            recordEventSpawn(at: p.position)
             particles[activeCount] = p
             activeCount += 1
         }
@@ -499,7 +538,8 @@ public final class WEParticleSimulator: @unchecked Sendable {
     /// per-parent accumulator + spike clamp logic). Used by P2 to
     /// directly inspect the spawn anchor formula.
     internal func _testEmitOneEventFollowChild(at anchor: SIMD3<Float>) {
-        emitOneEventFollowChild(at: anchor)
+        guard let emitter = emitters.first else { return }
+        emitEventChild(at: anchor, emitter: emitter)
     }
 
     /// Test-only: read-only view of `particleSpawnGeneration` for
@@ -533,7 +573,7 @@ public final class WEParticleSimulator: @unchecked Sendable {
         }
     }
 
-    /// Run a single eventfollow emit at the given world-space anchor.
+    /// Emit one eventfollow or eventspawn child at a world-space anchor.
     /// Bypasses the rate / delay / duration accounting (the per-parent
     /// accumulator already gates the call site) and skips the controlPoint
     /// resolution (eventfollow children don't use control points — the
@@ -541,9 +581,8 @@ public final class WEParticleSimulator: @unchecked Sendable {
     /// initialization but with a fixed anchor.
     /// _Validates: Requirements 2.1, 2.2, 2.3, 2.4
     ///  (particle-eventfollow-children)._
-    private func emitOneEventFollowChild(at anchor: SIMD3<Float>) {
+    private func emitEventChild(at anchor: SIMD3<Float>, emitter: LoadedEmitter) {
         guard activeCount < maxCount else { return }
-        guard let firstEmitter = emitters.first else { return }
 
         var p = Particle()
 
@@ -555,9 +594,13 @@ public final class WEParticleSimulator: @unchecked Sendable {
         // anchor exactly, which is the chronograph trail behaviour.
         let randomPos: SIMD3<Float>
         let scaledEmitterOrigin: SIMD3<Float>
+        var emitterSpeedMin: Float = 0
+        var emitterSpeedMax: Float = 0
 
-        switch firstEmitter {
+        switch emitter {
         case .boxRandom(let config):
+            emitterSpeedMin = config.speedmin
+            emitterSpeedMax = config.speedmax
             scaledEmitterOrigin = SIMD3<Float>(
                 config.origin.x * objectScale.x,
                 -config.origin.y * objectScale.y,
@@ -586,6 +629,8 @@ public final class WEParticleSimulator: @unchecked Sendable {
             randomPos = rp
 
         case .sphereRandom(let config):
+            emitterSpeedMin = config.speedmin
+            emitterSpeedMax = config.speedmax
             scaledEmitterOrigin = SIMD3<Float>(
                 config.origin.x * objectScale.x,
                 -config.origin.y * objectScale.y,
@@ -638,13 +683,64 @@ public final class WEParticleSimulator: @unchecked Sendable {
         // Velocity / lifetime / size / color come from initializers, NOT
         // from the parent (Requirement 2.4 — only the spawn position is
         // inherited).
-        p.velocity = .zero
+        if emitterSpeedMax > 0 || emitterSpeedMin != 0 {
+            let len = simd_length(randomPos)
+            let direction = len > 0 ? (randomPos / len) : SIMD3<Float>(0, -1, 0)
+            let speed = rng.randomFloat(min: emitterSpeedMin, max: emitterSpeedMax)
+            p.velocity = direction * speed
+        } else {
+            p.velocity = .zero
+        }
         applyInitializers(to: &p)
         p.velocity *= objectScale
 
         particleSpawnGeneration?[activeCount] &+= 1
+        recordEventSpawn(at: p.position)
         particles[activeCount] = p
         activeCount += 1
+    }
+
+    private func runEventSpawnEmits() {
+        guard let parentSim = eventSpawnParentSystem,
+              let ring = parentSim.eventSpawnRing,
+              !ring.isEmpty else {
+            return
+        }
+        let latest = parentSim.totalEventSpawns
+        if eventSpawnCursor > latest {
+            eventSpawnCursor = 0
+        }
+        guard latest > eventSpawnCursor else { return }
+        let capacity = UInt64(ring.count)
+        let oldestAvailable = latest > capacity ? (latest - capacity) : 0
+        var seq = max(eventSpawnCursor, oldestAvailable)
+        while seq < latest && activeCount < maxCount {
+            let anchor = ring[Int(seq % capacity)]
+            for emitter in emitters {
+                let remaining = maxCount - activeCount
+                guard remaining > 0 else { break }
+                let count = eventSpawnBurstCount(for: emitter, limit: remaining)
+                for _ in 0..<count {
+                    emitEventChild(at: anchor, emitter: emitter)
+                }
+            }
+            seq &+= 1
+        }
+        eventSpawnCursor = latest
+    }
+
+    private func eventSpawnBurstCount(for emitter: LoadedEmitter, limit: Int) -> Int {
+        let burst: Int
+        let rate: Float
+        switch emitter {
+        case .boxRandom(let c):
+            (burst, rate) = (c.instantaneousCount, c.rate)
+        case .sphereRandom(let c):
+            (burst, rate) = (c.instantaneousCount, c.rate)
+        }
+        if burst > 0 { return min(burst, limit) }
+        guard rate.isFinite, rate > 1 else { return 1 }
+        return rate >= Float(limit) ? limit : Int(rate)
     }
 
     private func runEventFollowEmits(dt: Float) {
@@ -700,7 +796,7 @@ public final class WEParticleSimulator: @unchecked Sendable {
             eventFollowAccumulator![i] += dt
             var emitsThisStep = 0
             while eventFollowAccumulator![i] >= stepDuration && emitsThisStep < spikeBound {
-                emitOneEventFollowChild(at: parentSim.particles[i].position)
+                emitEventChild(at: parentSim.particles[i].position, emitter: firstEmitter)
                 eventFollowAccumulator![i] -= stepDuration
                 emitsThisStep += 1
                 totalEmitsThisFrame += 1
@@ -728,7 +824,16 @@ public final class WEParticleSimulator: @unchecked Sendable {
     }
 
     private func emitFromBox(config: BoxRandomConfig, emitterIndex: Int, dt: Float) {
-        let count = computeEmitCount(rate: config.rate, instantaneous: config.instantaneous, emitterIndex: emitterIndex, dt: dt, delay: config.delay, duration: config.duration, flags: config.flags)
+        let count = computeEmitCount(
+            rate: config.rate,
+            instantaneous: config.instantaneous,
+            instantaneousCount: config.instantaneousCount,
+            emitterIndex: emitterIndex,
+            dt: dt,
+            delay: config.delay,
+            duration: config.duration,
+            flags: config.flags
+        )
         guard count > 0 else { return }
 
         // Convert emitter origin from WE Y-UP 3D relative to render Y-DOWN, then scale.
@@ -738,7 +843,7 @@ public final class WEParticleSimulator: @unchecked Sendable {
             -config.origin.y * objectScale.y,
             config.origin.z * objectScale.z
         )
-        var spawnOrigin = origin + scaledEmitterOrigin
+        let spawnOrigin = origin + scaledEmitterOrigin
 
         // Resolve controlPoint for spawn origin offset.
         // Mirrors Almamu/linux-wallpaperengine/src/WallpaperEngine/Render/Objects/CParticle.cpp:401-407.
@@ -798,13 +903,23 @@ public final class WEParticleSimulator: @unchecked Sendable {
             // _Validates: Requirements 3.2, 3.3, 5.2
             //  (particle-eventfollow-children)._
             particleSpawnGeneration?[activeCount] &+= 1
+            recordEventSpawn(at: p.position)
             particles[activeCount] = p
             activeCount += 1
         }
     }
 
     private func emitFromSphere(config: SphereRandomConfig, emitterIndex: Int, dt: Float) {
-        let count = computeEmitCount(rate: config.rate, instantaneous: config.instantaneous, emitterIndex: emitterIndex, dt: dt, delay: config.delay, duration: config.duration, flags: config.flags)
+        let count = computeEmitCount(
+            rate: config.rate,
+            instantaneous: config.instantaneous,
+            instantaneousCount: config.instantaneousCount,
+            emitterIndex: emitterIndex,
+            dt: dt,
+            delay: config.delay,
+            duration: config.duration,
+            flags: config.flags
+        )
         guard count > 0 else { return }
 
         let perspectiveMode = (particleFlags & 4) != 0
@@ -914,12 +1029,22 @@ public final class WEParticleSimulator: @unchecked Sendable {
             // _Validates: Requirements 3.2, 3.3, 5.2
             //  (particle-eventfollow-children)._
             particleSpawnGeneration?[activeCount] &+= 1
+            recordEventSpawn(at: p.position)
             particles[activeCount] = p
             activeCount += 1
         }
     }
 
-    private func computeEmitCount(rate: Float, instantaneous: Bool, emitterIndex: Int, dt: Float, delay: Float, duration: Float, flags: UInt32) -> Int {
+    private func computeEmitCount(
+        rate: Float,
+        instantaneous: Bool,
+        instantaneousCount: Int = 0,
+        emitterIndex: Int,
+        dt: Float,
+        delay: Float,
+        duration: Float,
+        flags: UInt32
+    ) -> Int {
         // Effective max count cap from user override (clamped to allocated maxCount)
         let effectiveMax = max(1, min(maxCount, Int(Float(maxCount) * overrides.count)))
         // If we're already at cap, emit nothing this frame
@@ -940,17 +1065,23 @@ public final class WEParticleSimulator: @unchecked Sendable {
             }
         }
 
+        var burstCount = 0
         if instantaneous {
-            // R4.7: Emit rate particles once at start
             if !emitterInstantaneousFired[emitterIndex] {
                 emitterInstantaneousFired[emitterIndex] = true
-                return min(headroom, max(0, Int(rate)))
+                burstCount = instantaneousCount > 0
+                    ? instantaneousCount
+                    : max(0, Int(rate))
+                if instantaneousCount == 0 || rate <= 0 {
+                    return min(headroom, burstCount)
+                }
+            } else if instantaneousCount == 0 || rate <= 0 {
+                return 0
             }
-            return 0
         }
 
         // R3.6: rate <= 0 means inactive
-        guard rate > 0 else { return 0 }
+        guard rate > 0 else { return min(headroom, burstCount) }
 
         // R4.1: Fractional accumulator (count multiplier scales emission rate too)
         emitterAccumulators[emitterIndex] += rate * overrides.count * overrides.rate * dt
@@ -963,7 +1094,7 @@ public final class WEParticleSimulator: @unchecked Sendable {
             count = 1
         }
 
-        return min(headroom, count)
+        return min(headroom, burstCount + count)
     }
 
     // MARK: - Initializers

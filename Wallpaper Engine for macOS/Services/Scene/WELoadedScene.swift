@@ -57,19 +57,19 @@ public final class WELoadedScene {
     /// Far plane distance.
     public let farz: Float
     /// Loaded objects sorted by scene ID.
-    public let objects: [WELoadedObject]
+    public private(set) var objects: [WELoadedObject]
     let hasScriptedBones: Bool
-    private let loadedObjectsByID: [Int: WELoadedObject]
+    private var loadedObjectsByID: [Int: WELoadedObject]
     /// Original decoded scene nodes with authoring-local transforms. This also
     /// includes payload-free groups that never produce a GPU object but can
     /// own scripts and drive an entire descendant subtree.
-    public let sceneObjects: [WESceneObject]
-    let sceneObjectsByID: [Int: WESceneObject]
+    public private(set) var sceneObjects: [WESceneObject]
+    private(set) var sceneObjectsByID: [Int: WESceneObject]
     let textObjectIDs: Set<Int>
     /// Loaded particle systems.
     public let particleSystems: [WELoadedParticleSystem]
     /// Unified render order (image + particle objects sorted by scene ID).
-    public let renderOrder: [RenderItem]
+    public private(set) var renderOrder: [RenderItem]
     /// Particle loading statistics.
     public let particleStats: ParticleLoadStats?
     /// Camera parallax settings from scene.json general section.
@@ -88,6 +88,11 @@ public final class WELoadedScene {
     var scriptedPropertyStates: [ScenePropertyScriptKey: ScenePropertyScriptState] = [:]
     var scriptedPropertyKeys: [ScenePropertyScriptKey] = []
     var scriptedLayerValues: [ScenePropertyScriptKey: WESceneSettingValue] = [:]
+    var scriptedLayerAlignments: [Int: String] = [:]
+    var scriptedLayerParallaxDepths: [Int: SIMD2<Float>] = [:]
+    var clonedObjectTemplateIDs: [Int: Int] = [:]
+    var dynamicImageObjectLoader: ((WESceneObject) throws -> WELoadedObject)?
+    private(set) var structuralGeneration: UInt64 = 0
     var sceneScriptStabilityDiagnostics: SceneScriptStabilityDiagnostics?
     var auxiliaryScriptStates: [
         SceneAuxiliaryScriptTarget: SceneAuxiliaryScriptState
@@ -102,8 +107,8 @@ public final class WELoadedScene {
 
     /// Exact world transforms and inherited visibility refreshed after each
     /// script/animation tick.
-    private let runtimeTransformPlan: SceneObjectParentResolver.RuntimeTransformPlan
-    private let runtimeHierarchyPlan: SceneObjectParentResolver.RuntimeHierarchyPlan
+    private var runtimeTransformPlan: SceneObjectParentResolver.RuntimeTransformPlan
+    private var runtimeHierarchyPlan: SceneObjectParentResolver.RuntimeHierarchyPlan
     private var runtimeModelMatricesByID: [Int: simd_float4x4] = [:]
     private var runtimeVisibilityByID: [Int: Bool] = [:]
     private var runtimeParallaxDepthByID: [Int: SIMD2<Float>] = [:]
@@ -294,7 +299,7 @@ public final class WELoadedScene {
         var localTransforms: [SceneObjectParentResolver.LocalTransform] = []
         localTransforms.reserveCapacity(sceneObjects.count)
         for object in sceneObjects {
-            let origin = scriptedPropertyValue(
+            var origin = scriptedPropertyValue(
                 objectId: object.id,
                 property: .origin
             )?.resolvedVector3Value
@@ -304,6 +309,16 @@ public final class WELoadedScene {
                     overrides: overrides
                 )
                 ?? object.origin
+            if object.image != nil,
+               scriptedLayerAlignments[object.id] != nil,
+               let staticAlignment = object.extras["alignment"]?.resolvedStringValue {
+                let staticOffset = SceneObjectParentResolver.imageAlignedOrigin(
+                    origin: .zero,
+                    size: object.size,
+                    alignment: staticAlignment
+                )
+                origin -= staticOffset
+            }
             let scale = scriptedPropertyValue(
                 objectId: object.id,
                 property: .scale
@@ -353,6 +368,28 @@ public final class WELoadedScene {
                     puppetAttachmentTranslationsByParentID:
                         currentPuppetAttachmentTranslationsByParentID()
                 )
+        }
+        if !scriptedLayerAlignments.isEmpty {
+            for (objectID, alignment) in scriptedLayerAlignments {
+                guard let object = sceneObjectsByID[objectID],
+                      object.image != nil,
+                      let baseMatrix = runtimeModelMatricesByID[objectID] else {
+                    continue
+                }
+                let pivotOffset = SceneObjectParentResolver.imageAlignedOrigin(
+                    origin: .zero,
+                    size: object.size,
+                    alignment: alignment
+                )
+                if pivotOffset != .zero {
+                    runtimeModelMatricesByID[objectID] = baseMatrix
+                        * WESceneTransform.modelMatrix(
+                            origin: pivotOffset,
+                            scale: .one,
+                            angles: .zero
+                        )
+                }
+            }
         }
 
         if Self.usesRuntimeHierarchyPlan {
@@ -512,9 +549,226 @@ public final class WELoadedScene {
         for object: WESceneObject,
         overrides: [String: WESceneSettingValue]
     ) -> SIMD2<Float>? {
-        (object.extras["parallaxDepth"] ?? object.extras["parallaxdepth"])?
+        if let scripted = scriptedLayerParallaxDepths[object.id] {
+            return scripted
+        }
+        return (object.extras["parallaxDepth"] ?? object.extras["parallaxdepth"])?
             .resolvingUserProperties(overrides)
             .resolvedVector2Value
+    }
+
+    func applyDynamicLayerStructuralState(_ state: SceneScriptStructuralState) {
+        guard !state.isEmpty else { return }
+        var changed = false
+
+        if !state.destroyedLayerIDs.isEmpty {
+            let destroyed = state.destroyedLayerIDs
+            let prevObjCount = objects.count
+            let prevSceneCount = sceneObjects.count
+            objects.removeAll { destroyed.contains($0.id) }
+            sceneObjects.removeAll { destroyed.contains($0.id) }
+            scriptedLayerValues = scriptedLayerValues.filter { !destroyed.contains($0.key.objectId) }
+            for id in destroyed {
+                loadedObjectsByID.removeValue(forKey: id)
+                sceneObjectsByID.removeValue(forKey: id)
+                scriptedLayerAlignments.removeValue(forKey: id)
+                scriptedLayerParallaxDepths.removeValue(forKey: id)
+                clonedObjectTemplateIDs.removeValue(forKey: id)
+            }
+            if objects.count != prevObjCount || sceneObjects.count != prevSceneCount {
+                changed = true
+            }
+        }
+
+        for creation in state.liveCreations where loadedObjectsByID[creation.id] == nil {
+            let candidatePaths = Self.candidateDynamicAssetPaths(
+                asset: creation.asset,
+                workshopId: creation.workshopId
+            )
+            var matchedTemplate: (sceneObj: WESceneObject, loadedObj: WELoadedObject)?
+            if let creatorId = creation.creatorId,
+               let creatorScene = sceneObjectsByID[creatorId],
+               let creatorLoaded = loadedObjectsByID[creatorId],
+               let creatorImage = creatorScene.image,
+               candidatePaths.contains(where: { $0.caseInsensitiveCompare(creatorImage) == .orderedSame }) {
+                matchedTemplate = (creatorScene, creatorLoaded)
+            }
+            if matchedTemplate == nil {
+                for sceneObj in sceneObjects {
+                    guard let img = sceneObj.image,
+                          let loaded = loadedObjectsByID[sceneObj.id],
+                          candidatePaths.contains(where: { $0.caseInsensitiveCompare(img) == .orderedSame }) else {
+                        continue
+                    }
+                    matchedTemplate = (sceneObj, loaded)
+                    break
+                }
+            }
+
+            if let (templateScene, templateLoaded) = matchedTemplate {
+                var newSceneObj = templateScene
+                newSceneObj.id = creation.id
+                newSceneObj.name = creation.name.isEmpty ? templateScene.name : creation.name
+                newSceneObj.parent = nil
+                newSceneObj.origin = creation.origin
+                newSceneObj.scale = creation.scale
+                newSceneObj.angles = creation.anglesRadians
+                newSceneObj.alpha = creation.alpha
+                newSceneObj.color = creation.color
+                newSceneObj.visible = creation.visible
+                newSceneObj.visibleUserPropertyName = nil
+                newSceneObj.visibleUserPropertyCondition = nil
+                newSceneObj.alphaUserPropertyName = nil
+                newSceneObj.colorUserPropertyName = nil
+                newSceneObj.propertyScripts = [:]
+                newSceneObj.propertyAnimations = [:]
+                newSceneObj.propertyUserSettings = [:]
+                newSceneObj.extras.removeValue(forKey: "alignment")
+
+                let modelMatrix = WESceneTransform.modelMatrix(
+                    origin: creation.origin,
+                    scale: creation.scale,
+                    angles: creation.anglesRadians
+                )
+                let clonedLoaded = WELoadedObject(
+                    id: creation.id,
+                    name: newSceneObj.name,
+                    modelMatrix: modelMatrix,
+                    baseOrigin: creation.origin,
+                    baseScale: creation.scale,
+                    baseAngles: creation.anglesRadians,
+                    vertexBuffer: templateLoaded.vertexBuffer,
+                    indexBuffer: templateLoaded.indexBuffer,
+                    effectCompositeVertexBuffer: templateLoaded.effectCompositeVertexBuffer,
+                    effectCompositeIndexBuffer: templateLoaded.effectCompositeIndexBuffer,
+                    materialIndexCount: templateLoaded.materialIndexCount,
+                    alpha: creation.alpha,
+                    visible: creation.visible,
+                    parallaxDepth: creation.parallaxDepth,
+                    fullscreen: templateLoaded.fullscreen,
+                    isPassthroughLayer: templateLoaded.isPassthroughLayer,
+                    copyBackground: templateLoaded.copyBackground,
+                    disableEventPropagation: templateLoaded.disableEventPropagation,
+                    layerWidth: templateLoaded.layerWidth,
+                    objectSize: templateLoaded.objectSize,
+                    color: creation.color,
+                    colorBlendMode: templateLoaded.colorBlendMode,
+                    materialPasses: templateLoaded.materialPasses,
+                    effects: templateLoaded.effects,
+                    hasEffectLayer: templateLoaded.hasEffectLayer,
+                    blendMode: templateLoaded.blendMode,
+                    fallbackPipelineState: templateLoaded.fallbackPipelineState,
+                    fallbackTextures: templateLoaded.fallbackTextures
+                )
+                sceneObjects.append(newSceneObj)
+                sceneObjectsByID[creation.id] = newSceneObj
+                objects.append(clonedLoaded)
+                loadedObjectsByID[creation.id] = clonedLoaded
+                clonedObjectTemplateIDs[creation.id] = templateLoaded.id
+                if !creation.alignment.isEmpty {
+                    scriptedLayerAlignments[creation.id] = creation.alignment
+                }
+                scriptedLayerParallaxDepths[creation.id] = creation.parallaxDepth
+                changed = true
+            } else {
+                guard let loader = dynamicImageObjectLoader else {
+                    diagnostics.record(.imageLayer, object: creation.id)
+                    continue
+                }
+                var reason: SceneDiagnostics.Issue.Reason? = candidatePaths.isEmpty ? .missingResource : nil
+                for path in candidatePaths {
+                    let candidateObj = WESceneObject(
+                        id: creation.id,
+                        name: creation.name.isEmpty ? nil : creation.name,
+                        origin: creation.origin,
+                        scale: creation.scale,
+                        angles: creation.anglesRadians,
+                        visible: creation.visible,
+                        alpha: creation.alpha,
+                        image: path,
+                        color: creation.color
+                    )
+                    do {
+                        let loaded = try loader(candidateObj)
+                        var finalizedSceneObj = candidateObj
+                        finalizedSceneObj.size = loaded.objectSize
+                        sceneObjects.append(finalizedSceneObj)
+                        sceneObjectsByID[creation.id] = finalizedSceneObj
+                        objects.append(loaded)
+                        loadedObjectsByID[creation.id] = loaded
+                        if !creation.alignment.isEmpty {
+                            scriptedLayerAlignments[creation.id] = creation.alignment
+                        }
+                        scriptedLayerParallaxDepths[creation.id] = creation.parallaxDepth
+                        changed = true
+                        break
+                    } catch AssetResolverError.notFound {
+                        reason = reason ?? .missingResource
+                    } catch is DecodingError {
+                        reason = .parse
+                    } catch {
+                        reason = .classify(error) ?? reason
+                    }
+                }
+                // A missing short path is normal for Workshop assets. Only
+                // report a failure after exhausting the alternative paths.
+                if loadedObjectsByID[creation.id] == nil {
+                    diagnostics.record(.imageLayer, object: creation.id, reason: reason)
+                }
+            }
+        }
+
+        if !state.orderedLayerIDs.isEmpty {
+            var orderIndexByID: [Int: Int] = [:]
+            for (idx, id) in state.orderedLayerIDs.enumerated() {
+                orderIndexByID[id] = idx
+            }
+            var reorderedSceneObjects = sceneObjects.enumerated().map { ($0.offset, $0.element) }
+            reorderedSceneObjects.sort { lhs, rhs in
+                let li = orderIndexByID[lhs.1.id] ?? (state.orderedLayerIDs.count + lhs.0)
+                let ri = orderIndexByID[rhs.1.id] ?? (state.orderedLayerIDs.count + rhs.0)
+                return li != ri ? li < ri : lhs.0 < rhs.0
+            }
+            let nextSceneObjects = reorderedSceneObjects.map(\.1)
+            if nextSceneObjects.map(\.id) != sceneObjects.map(\.id) {
+                sceneObjects = nextSceneObjects
+                changed = true
+            }
+        }
+
+        guard changed else { return }
+        runtimeTransformPlan = SceneObjectParentResolver.makeRuntimeTransformPlan(
+            objects: sceneObjects
+        )
+        runtimeHierarchyPlan = SceneObjectParentResolver.makeRuntimeHierarchyPlan(
+            objects: sceneObjects
+        )
+        renderOrder = SceneLoader.buildRenderOrder(
+            imageObjects: objects,
+            particleSystems: particleSystems,
+            sceneObjectOrder: sceneObjects
+        )
+        requiresRuntimeObjectRefreshEachFrame = true
+        structuralGeneration &+= 1
+    }
+
+    private static func candidateDynamicAssetPaths(
+        asset: String,
+        workshopId: String
+    ) -> [String] {
+        let trimmed = asset.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        var candidates = [trimmed]
+        if !workshopId.isEmpty {
+            let lower = trimmed.lowercased()
+            if lower.hasPrefix("models/") && !lower.hasPrefix("models/workshop/") {
+                let suffix = trimmed.dropFirst("models/".count)
+                candidates.append("models/workshop/\(workshopId)/\(suffix)")
+            } else if !trimmed.contains("/") {
+                candidates.append("models/workshop/\(workshopId)/\(trimmed)")
+            }
+        }
+        return candidates
     }
 
     private func refreshRuntimeCamera(

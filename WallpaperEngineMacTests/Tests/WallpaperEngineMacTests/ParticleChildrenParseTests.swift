@@ -109,6 +109,13 @@ final class ParticleChildrenParseTests: XCTestCase {
             WEParticleChildDocument(id: 1, name: "b.json", type: "static"),
             WEParticleChildDocument(id: 2, name: "c.json", type: "eventfollow"),
             WEParticleChildDocument(id: 99, name: "particles/presets/rain_screen_fast_child.json", type: "eventfollow"),
+            WEParticleChildDocument(
+                id: 8,
+                name: "particles/workshop/2128373241/Rain_Splash_2_Drops_copy1.json",
+                type: "eventspawn",
+                maxcount: 350,
+                scale: SIMD3<Float>(2, 2, 2)
+            ),
         ]
         let enc = JSONEncoder()
         let dec = JSONDecoder()
@@ -117,5 +124,17 @@ final class ParticleChildrenParseTests: XCTestCase {
             let decoded = try dec.decode(WEParticleChildDocument.self, from: bytes)
             XCTAssertEqual(c, decoded, "child round-trip diverged: id=\(c.id)")
         }
+    }
+
+    func test_eventSpawnChildMaxCountAndScaleOverridesDecodeFromParentJSON() throws {
+        let json = #"""
+        {"material":"x","maxcount":350,"starttime":2,"emitter":[],"initializer":[],"operator":[],
+         "children":[{"id":8,"maxcount":350,"name":"particles/Rain_Splash_2_Drops_copy1.json","scale":"2 2 2","type":"eventspawn"}]}
+        """#
+        let doc = try JSONDecoder().decode(WEParticleDocument.self, from: json.data(using: .utf8)!)
+        let child = try XCTUnwrap(doc.children?.first)
+        XCTAssertEqual(child.type, "eventspawn")
+        XCTAssertEqual(child.maxcount, 350)
+        XCTAssertEqual(child.scale, SIMD3<Float>(2, 2, 2))
     }
 }

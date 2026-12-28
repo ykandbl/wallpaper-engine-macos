@@ -37,7 +37,7 @@ public struct ParticleLoadStats {
 extension SceneLoader {
 
     /// Hard cap for total particles across all systems in a scene.
-    static let particleHardCap: Int = 8000
+    static let particleHardCap: Int = 16000
 
     /// Load all particle systems from scene objects.
     ///
@@ -81,12 +81,6 @@ extension SceneLoader {
         var skipped: [(objectId: Int, reason: String)] = []
         var eventFollowLinkRecords: [EventFollowLinkRecord] = []
 
-        // Track child JSON paths visited during recursive children loading
-        // (across all parents in this scene). Cycle detection key.
-        // _Validates: Requirements 3.4
-        //  (particle-children-and-spritetrail)._
-        var childrenVisitedPaths: Set<String> = []
-
         for obj in particleObjects {
             do {
                 let (system, particleDoc) = try loadSingleParticleSystem(
@@ -106,15 +100,24 @@ extension SceneLoader {
 
                 // Recursively load child particle systems referenced via
                 // particleDoc.children (DFS, depth-first per design §3
-                // data flow). Failures are isolated — a broken child
-                // never affects the parent or sibling children.
-                // _Validates: Requirements 1.5, 3.1, 3.2, 3.3, 3.4, 3.5,
-                //  3.7, 7.4, 11.10 (particle-children-and-spritetrail)._
+                // data flow). Cycle detection is scoped to the current
+                // root particle object's tree so distinct scene layers that
+                // share a preset child JSON are not falsely skipped.
+                var childrenVisitedPaths: Set<String> = []
+                if let rawParentPath = obj.particle {
+                    let normalisedParent = (rawParentPath.hasSuffix(".json")
+                        ? rawParentPath
+                        : "particles/\(rawParentPath).json")
+                        .lowercased()
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                    childrenVisitedPaths.insert(normalisedParent)
+                }
                 if let children = particleDoc.children, !children.isEmpty {
                     loadParticleChildren(
                         parentObj: obj,
                         parentDoc: particleDoc,
                         parentIndex: parentIndexInSystems,
+                        parentStartTime: system.starttime,
                         children: children,
                         depth: 1,
                         visitedPaths: &childrenVisitedPaths,
@@ -227,6 +230,8 @@ extension SceneLoader {
         qualityMultiplier: Float,
         remainingBudget: Int,
         effectiveVisibility: WEEffectiveVisibility,
+        maxCountOverride: Int? = nil,
+        minStartTime: Float = 0,
         logger: Logger
     ) throws -> (system: WELoadedParticleSystem, particleDoc: WEParticleDocument) {
         guard let particlePath = obj.particle else {
@@ -253,12 +258,13 @@ extension SceneLoader {
         }
 
         // 2. Compute effective maxCount (quality + hard cap)
-        var maxCount = Int(Float(particleDoc.maxcount) * qualityMultiplier)
+        let authoredMaxCount = maxCountOverride ?? particleDoc.maxcount
+        var maxCount = Int(Float(authoredMaxCount) * qualityMultiplier)
         maxCount = max(1, min(maxCount, remainingBudget))
 
         // [QualityDiag] — particle quality diagnostic (Requirement 3.5, 6.2)
         let qualityLogger = Logger(subsystem: "com.openWE.qualitySettings", category: "particleQuality")
-        qualityLogger.info("[QualityDiag] particle '\(obj.name ?? "(unnamed)", privacy: .private)' originalMaxCount=\(particleDoc.maxcount) multiplier=\(qualityMultiplier) effectiveMaxCount=\(maxCount)")
+        qualityLogger.info("[QualityDiag] particle '\(obj.name ?? "(unnamed)", privacy: .private)' originalMaxCount=\(authoredMaxCount) multiplier=\(qualityMultiplier) effectiveMaxCount=\(maxCount)")
 
         // 3. Load material (just to get texture path and blend mode — we don't compile WE shaders)
         let materialData: Data
@@ -453,7 +459,7 @@ extension SceneLoader {
                 vertexBuffers: buffers.vertexBuffers,
                 indexBuffer: buffers.indexBuffer,
                 spritesheet: spritesheet,
-                starttime: particleDoc.starttime,
+                starttime: max(minStartTime, particleDoc.starttime),
                 blendMode: blendMode,
                 visibleUserPropertyName: obj.visibleUserPropertyName,
                 visibleUserPropertyCondition: obj.visibleUserPropertyCondition,
@@ -502,6 +508,7 @@ extension SceneLoader {
         parentObj: WESceneObject,
         parentDoc: WEParticleDocument,
         parentIndex: Int,
+        parentStartTime: Float = 0,
         children: [WEParticleChildDocument],
         depth: Int,
         visitedPaths: inout Set<String>,
@@ -547,17 +554,20 @@ extension SceneLoader {
             // here was removed in C2.5; the new [EventFollowDiag] log emits
             // from the linker pass after all systems are loaded (R7.3).
             let resolvedType: String
-            let isEventFollow: Bool
+            let linkMode: EventChildLinkMode
             switch child.type {
             case nil, "static":
                 resolvedType = "static"
-                isEventFollow = false
+                linkMode = .none
             case "eventfollow":
                 resolvedType = "eventfollow"
-                isEventFollow = true
+                linkMode = .eventFollow
+            case "eventspawn":
+                resolvedType = "eventspawn"
+                linkMode = .eventSpawn
             default:
                 resolvedType = "static"
-                isEventFollow = false
+                linkMode = .none
                 diagnostics.record(.particleMode, object: parentObj.id)
                 logger.warning("[ParticleChildrenDiag] child='\(child.name, privacy: .private)' under parent='\(parentName, privacy: .private)' has unrecognised type='\(child.type ?? "", privacy: .public)' — falling back to static")
             }
@@ -594,6 +604,9 @@ extension SceneLoader {
             childObj.id = syntheticId
             childObj.name = "\(parentName)/\(child.name.split(separator: "/").last.map(String.init) ?? child.name)"
             childObj.particle = child.name  // full path with .json suffix
+            if let childScale = child.scale {
+                childObj.scale *= childScale
+            }
 
             // Insert into visited BEFORE recursive loading to ensure
             // self-references (A→A) skip immediately on the second encounter.
@@ -609,20 +622,20 @@ extension SceneLoader {
                     qualityMultiplier: qualityMultiplier,
                     remainingBudget: Self.particleHardCap - totalParticleCount,
                     effectiveVisibility: effectiveVisibility,
+                    maxCountOverride: child.maxcount,
+                    minStartTime: linkMode == .eventSpawn ? parentStartTime : 0,
                     logger: logger
                 )
                 totalParticleCount += childSystem.simulator.maxCount
                 let childIndexInSystems = systems.count
                 systems.append(childSystem)
-                // Record (childIndex, parentIndex, isEventFollow) for the
+                // Record (childIndex, parentIndex, linkMode) for the
                 // Particle_EventFollow_Linker pass that runs after all
                 // particle systems have been loaded.
-                // _Validates: Requirements 1.2, 8.1, 8.3
-                //  (particle-eventfollow-children)._
                 linkRecords.append(EventFollowLinkRecord(
                     childIndex: childIndexInSystems,
                     parentIndex: parentIndex,
-                    isEventFollow: isEventFollow
+                    linkMode: linkMode
                 ))
                 loadedCount += 1
 
@@ -632,6 +645,7 @@ extension SceneLoader {
                         parentObj: childObj,
                         parentDoc: childDoc,
                         parentIndex: childIndexInSystems,
+                        parentStartTime: childSystem.starttime,
                         children: grandChildren,
                         depth: depth + 1,
                         visitedPaths: &visitedPaths,
@@ -668,42 +682,42 @@ extension SceneLoader {
     static let particleChildrenMaxDepth: Int = 2
 
 
+    enum EventChildLinkMode {
+        case none
+        case eventFollow
+        case eventSpawn
+    }
+
     /// Record produced by `loadParticleChildren` for each successfully
     /// loaded child; consumed by `linkParticleEventFollowChildren` after
     /// scene load completes.
     struct EventFollowLinkRecord {
         let childIndex: Int
         let parentIndex: Int
-        let isEventFollow: Bool
+        let linkMode: EventChildLinkMode
     }
 
     /// Walk the link records produced by the children loader and wire
-    /// each `type == "eventfollow"` child to its parent system. Allocates
-    /// per-parent state (`particleSpawnGeneration` on parent;
-    /// `eventFollowAccumulator` / `eventFollowLastSeenGeneration` on
-    /// child) only when the link succeeds. L4 fallback gates produce a
-    /// per-failure warning + leave the child unmodified (static semantics
-    /// preserved).
-    ///
-    /// _Validates: Requirements 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 6.3, 9.1,
-    ///  9.4, 9.5, 12.1, 12.2, 12.3, 12.7
-    ///  (particle-eventfollow-children)._
+    /// each `type == "eventfollow"` or `"eventspawn"` child to its parent system.
     func linkParticleEventFollowChildren(
         systems: [WELoadedParticleSystem],
         records: [EventFollowLinkRecord],
         logger: Logger
     ) {
         var eventFollowChildCount = 0
+        var eventSpawnChildCount = 0
         var linkedCount = 0
         var fallbackCount = 0
 
         for record in records {
-            guard record.isEventFollow else { continue }
-            eventFollowChildCount += 1
+            guard record.linkMode != .none else { continue }
+            switch record.linkMode {
+            case .eventFollow: eventFollowChildCount += 1
+            case .eventSpawn: eventSpawnChildCount += 1
+            case .none: continue
+            }
 
-            // L4 fallback gate 1: index bounds. Defensive — should be
-            // impossible given loader sequencing, but guards against
-            // future loader changes.
+            // L4 fallback gate 1: index bounds.
             guard record.childIndex >= 0, record.childIndex < systems.count,
                   record.parentIndex >= 0, record.parentIndex < systems.count else {
                 logger.warning("[EventFollowDiag] L4 fallback childIdx=\(record.childIndex) parentIdx=\(record.parentIndex) — index out of range; child uses static semantics")
@@ -728,44 +742,46 @@ extension SceneLoader {
                 continue
             }
 
-            // Wire the link.
             child.eventFollow = EventFollowLink(
                 parentSystem: parent,
                 parentSystemSourceName: parent.name
             )
-            child.simulator.eventFollowParentSystem = parent.simulator
-            child.simulator.eventFollowAccumulator =
-                Array(repeating: 0, count: parent.simulator.maxCount)
-            child.simulator.eventFollowLastSeenGeneration =
-                Array(repeating: 0, count: parent.simulator.maxCount)
 
-            // Allocate the parent's spawn-generation array on demand
-            // (only once per parent, no matter how many eventfollow
-            // children reference it).
-            if parent.simulator.particleSpawnGeneration == nil {
-                parent.simulator.particleSpawnGeneration =
+            switch record.linkMode {
+            case .eventFollow:
+                child.simulator.eventFollowParentSystem = parent.simulator
+                child.simulator.eventFollowAccumulator =
                     Array(repeating: 0, count: parent.simulator.maxCount)
-            }
+                child.simulator.eventFollowLastSeenGeneration =
+                    Array(repeating: 0, count: parent.simulator.maxCount)
 
-            // Per-link info log (R12.2). child_rate = first emitter rate.
-            let childRate: Float = {
-                guard let firstEmitter = child.simulator.emitters.first else { return 0 }
-                switch firstEmitter {
-                case .boxRandom(let c): return c.rate
-                case .sphereRandom(let c): return c.rate
+                if parent.simulator.particleSpawnGeneration == nil {
+                    parent.simulator.particleSpawnGeneration =
+                        Array(repeating: 0, count: parent.simulator.maxCount)
                 }
-            }()
-            // Expected steady-state child population: simplistic upper
-            // bound = childMaxCount, lower bound from rate * lifetime *
-            // parentMaxCount. Phase 2 uses the simpler upper-bound
-            // formula for the log line (lifetime not directly exposed
-            // by simulator, would need to read first lifetimerandom
-            // initializer — left as logging refinement for OQ-2).
-            logger.info("[EventFollowDiag] linked child='\(child.name ?? "", privacy: .private)' parent='\(parent.name ?? "", privacy: .private)' child_rate=\(childRate) parent_max=\(parent.simulator.maxCount) child_max=\(child.simulator.maxCount)")
+
+                let childRate: Float = {
+                    guard let firstEmitter = child.simulator.emitters.first else { return 0 }
+                    switch firstEmitter {
+                    case .boxRandom(let c): return c.rate
+                    case .sphereRandom(let c): return c.rate
+                    }
+                }()
+                logger.info("[EventFollowDiag] linked child='\(child.name ?? "", privacy: .private)' parent='\(parent.name ?? "", privacy: .private)' child_rate=\(childRate) parent_max=\(parent.simulator.maxCount) child_max=\(child.simulator.maxCount)")
+
+            case .eventSpawn:
+                parent.simulator.enableEventSpawnTracking()
+                child.simulator.eventSpawnParentSystem = parent.simulator
+                child.simulator.eventSpawnCursor = parent.simulator.totalEventSpawns
+                logger.info("[EventSpawnDiag] linked child='\(child.name ?? "", privacy: .private)' parent='\(parent.name ?? "", privacy: .private)' parent_max=\(parent.simulator.maxCount) child_max=\(child.simulator.maxCount)")
+
+            case .none:
+                break
+            }
             linkedCount += 1
         }
 
         // R12.1 — completion summary.
-        logger.info("[EventFollowDiag] link summary: total_systems=\(systems.count) eventfollow_children=\(eventFollowChildCount) linked=\(linkedCount) fallback=\(fallbackCount)")
+        logger.info("[EventFollowDiag] link summary: total_systems=\(systems.count) eventfollow_children=\(eventFollowChildCount) eventspawn_children=\(eventSpawnChildCount) linked=\(linkedCount) fallback=\(fallbackCount)")
     }
 }

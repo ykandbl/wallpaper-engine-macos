@@ -85,6 +85,11 @@ struct ScriptTransformer {
     globalThis.__sceneLayersByName = {};
     globalThis.__dirtySceneLayerIds = [];
     globalThis.__nextSyntheticLayerId = -1000000;
+    globalThis.__sceneLayerOrder = [];
+    globalThis.__nextCreatedLayerId = 1000000;
+    globalThis.__sceneStructuralEvents = [];
+    globalThis.__currentScriptWorkshopId = '';
+    globalThis.__currentScriptLayer = null;
     globalThis.__sceneCtx = globalThis.__sceneCtx || {};
     globalThis.__hostActions = globalThis.__hostActions || [];
     globalThis.__localStorageData = globalThis.__localStorageData || {};
@@ -153,7 +158,9 @@ struct ScriptTransformer {
         size: globalThis.__hostVec3(seed.size),
         visible: seed.visible !== false,
         alpha: Number(seed.alpha == null ? 1 : seed.alpha),
-        color: globalThis.__hostVec3(seed.color || {x:1,y:1,z:1})
+        color: globalThis.__hostVec3(seed.color || {x:1,y:1,z:1}),
+        alignment: String(seed.alignment || ''),
+        parallaxDepth: globalThis.__hostVec2(seed.parallaxDepth || seed.parallaxdepth || {x:0,y:0})
       };
       var dirty = {};
       var dirtyLayerQueue = globalThis.__indexedSceneScriptMutationDrainEnabled
@@ -168,12 +175,18 @@ struct ScriptTransformer {
       var layer = {
         id: id,
         name: String(seed.name || ''),
-        alignment: String(seed.alignment || ''),
         __parentId: seed.parent == null ? null : Number(seed.parent),
         __values: values,
         __dirtyFields: dirty
       };
 
+      function markDirty(name) {
+        dirty[name] = true;
+        if (dirtyLayerQueue && !dirty.__queuedForDrain) {
+          dirty.__queuedForDrain = true;
+          dirtyLayerQueue.push(key);
+        }
+      }
       function trackedVector(name) {
         Object.defineProperty(layer, name, {
           enumerable: true,
@@ -181,11 +194,18 @@ struct ScriptTransformer {
           get: function(){ return values[name]; },
           set: function(value){
             values[name] = globalThis.__hostVec3(value);
-            dirty[name] = true;
-            if (dirtyLayerQueue && !dirty.__queuedForDrain) {
-              dirty.__queuedForDrain = true;
-              dirtyLayerQueue.push(key);
-            }
+            markDirty(name);
+          }
+        });
+      }
+      function trackedVec2(name) {
+        Object.defineProperty(layer, name, {
+          enumerable: true,
+          configurable: false,
+          get: function(){ return values[name]; },
+          set: function(value){
+            values[name] = globalThis.__hostVec2(value);
+            markDirty(name);
           }
         });
       }
@@ -196,11 +216,7 @@ struct ScriptTransformer {
           get: function(){ return values[name]; },
           set: function(value){
             values[name] = convert(value);
-            dirty[name] = true;
-            if (dirtyLayerQueue && !dirty.__queuedForDrain) {
-              dirty.__queuedForDrain = true;
-              dirtyLayerQueue.push(key);
-            }
+            markDirty(name);
           }
         });
       }
@@ -209,8 +225,10 @@ struct ScriptTransformer {
       trackedVector('angles');
       trackedVector('size');
       trackedVector('color');
+      trackedVec2('parallaxDepth');
       trackedScalar('visible', Boolean);
       trackedScalar('alpha', Number);
+      trackedScalar('alignment', function(value){ return value == null ? '' : String(value); });
 
       layer.getParent = function() {
         if (layer.__parentId == null) return null;
@@ -267,9 +285,54 @@ struct ScriptTransformer {
       return layer;
     };
 
+    // A property factory seeds a shared layer through its tracked setter.
+    // If module evaluation fails, that seed must not mask the authored
+    // binding or replace another script's pending write to the same field.
+    globalThis.__makePropertyFactory = function(property, register) {
+      return function(id) {
+        var seed = globalThis.__propertySeedLayer || {id:-id, name:''};
+        var layer = globalThis.__sceneLayerForSeed(seed);
+        var previous = layer.__values[property];
+        var wasDirty = layer.__dirtyFields[property];
+        try {
+          register(id, property, seed, layer);
+        } finally {
+          if (!globalThis.__layers[id]) {
+            layer.__values[property] = previous;
+            if (!wasDirty) delete layer.__dirtyFields[property];
+          }
+        }
+      };
+    };
+
     globalThis.__configureSceneLayers = function(seeds) {
       seeds = seeds || [];
-      for (var i = 0; i < seeds.length; ++i) globalThis.__sceneLayerForSeed(seeds[i]);
+      globalThis.__sceneLayerOrder = [];
+      var maxId = 999999;
+      for (var i = 0; i < seeds.length; ++i) {
+        var layer = globalThis.__sceneLayerForSeed(seeds[i]);
+        globalThis.__sceneLayerOrder.push(layer);
+        if (Number.isFinite(layer.id) && layer.id > maxId) {
+          maxId = Math.floor(layer.id);
+        }
+      }
+      if (globalThis.__nextCreatedLayerId <= maxId) {
+        globalThis.__nextCreatedLayerId = maxId + 1;
+      }
+    };
+
+    globalThis.__resolveSceneLayerRef = function(target) {
+      if (target == null) return null;
+      if (typeof target === 'string') {
+        return globalThis.__sceneLayersByName[target] || null;
+      }
+      if (typeof target === 'number' && Number.isFinite(target)) {
+        return globalThis.__sceneLayersById[String(target)] || null;
+      }
+      if (typeof target === 'object' && Number.isFinite(Number(target.id))) {
+        return globalThis.__sceneLayersById[String(Number(target.id))] || target;
+      }
+      return null;
     };
 
     globalThis.__sceneHost = {
@@ -285,6 +348,107 @@ struct ScriptTransformer {
           id: globalThis.__nextSyntheticLayerId--,
           name: name
         });
+      },
+      getLayerCount: function(){
+        return globalThis.__sceneLayerOrder.length;
+      },
+      getLayerIndex: function(target){
+        var layer = globalThis.__resolveSceneLayerRef(target);
+        if (!layer) return -1;
+        var order = globalThis.__sceneLayerOrder;
+        for (var i = 0; i < order.length; ++i) {
+          if (order[i] === layer || order[i].id === layer.id) return i;
+        }
+        return -1;
+      },
+      sortLayer: function(target, index){
+        var layer = globalThis.__resolveSceneLayerRef(target);
+        if (!layer || !Number.isFinite(layer.id) || layer.id < 0) return false;
+        var order = globalThis.__sceneLayerOrder;
+        for (var i = 0; i < order.length; ++i) {
+          if (order[i] === layer || order[i].id === layer.id) {
+            order.splice(i, 1);
+            break;
+          }
+        }
+        var rawIndex = Number(index);
+        var dest = Number.isFinite(rawIndex) ? Math.floor(rawIndex) : order.length;
+        if (dest < 0) dest = 0;
+        if (dest > order.length) dest = order.length;
+        order.splice(dest, 0, layer);
+        globalThis.__sceneStructuralEvents.push({
+          type: 'sortLayer',
+          id: layer.id,
+          index: dest
+        });
+        return true;
+      },
+      createLayer: function(config){
+        var isObject = config != null && typeof config === 'object';
+        var asset = typeof config === 'string'
+          ? config
+          : String((isObject && (config.image || config.model || config.file || config.asset)) || '');
+        var id = globalThis.__nextCreatedLayerId++;
+        var canvas = globalThis.__hostVec3(globalThis.__sceneCtx.canvasSize);
+        var creator = globalThis.__currentScriptLayer;
+        var seed = {
+          id: id,
+          name: isObject && config.name != null ? String(config.name) : '',
+          origin: isObject && config.origin != null
+            ? config.origin
+            : {x: canvas.x * 0.5, y: canvas.y * 0.5, z: 0},
+          scale: isObject && config.scale != null ? config.scale : {x: 1, y: 1, z: 1},
+          angles: isObject && config.angles != null ? config.angles : {x: 0, y: 0, z: 0},
+          size: isObject && config.size != null
+            ? config.size
+            : (creator ? creator.size : {x: 0, y: 0, z: 0}),
+          visible: isObject && config.visible != null ? Boolean(config.visible) : true,
+          alpha: isObject && config.alpha != null ? Number(config.alpha) : 1,
+          color: isObject && config.color != null ? config.color : {x: 1, y: 1, z: 1},
+          alignment: isObject && config.alignment != null ? String(config.alignment) : '',
+          parallaxDepth: isObject && config.parallaxDepth != null
+            ? config.parallaxDepth
+            : {x: 0, y: 0}
+        };
+        var layer = globalThis.__sceneLayerForSeed(seed);
+        globalThis.__sceneLayerOrder.push(layer);
+        globalThis.__sceneStructuralEvents.push({
+          type: 'createLayer',
+          id: id,
+          asset: asset,
+          name: layer.name,
+          workshopId: String(globalThis.__currentScriptWorkshopId || ''),
+          creatorId: creator && Number.isFinite(creator.id) ? creator.id : -1,
+          origin: [layer.origin.x, layer.origin.y, layer.origin.z],
+          scale: [layer.scale.x, layer.scale.y, layer.scale.z],
+          angles: [layer.angles.x, layer.angles.y, layer.angles.z],
+          alpha: layer.alpha,
+          color: [layer.color.x, layer.color.y, layer.color.z],
+          visible: layer.visible,
+          alignment: layer.alignment,
+          parallaxDepth: [layer.parallaxDepth.x, layer.parallaxDepth.y]
+        });
+        return layer;
+      },
+      destroyLayer: function(target){
+        var layer = globalThis.__resolveSceneLayerRef(target);
+        if (!layer || !Number.isFinite(layer.id) || layer.id < 0) return false;
+        var order = globalThis.__sceneLayerOrder;
+        for (var i = 0; i < order.length; ++i) {
+          if (order[i] === layer || order[i].id === layer.id) {
+            order.splice(i, 1);
+            break;
+          }
+        }
+        delete globalThis.__sceneLayersById[String(layer.id)];
+        if (layer.name && globalThis.__sceneLayersByName[layer.name] === layer) {
+          delete globalThis.__sceneLayersByName[layer.name];
+        }
+        globalThis.__sceneStructuralEvents.push({
+          type: 'destroyLayer',
+          id: layer.id
+        });
+        return true;
       }
     };
 
@@ -452,27 +616,45 @@ struct ScriptTransformer {
             return builder;
           }
         \(body)
+          var __scriptWorkshopId = (typeof __workshopId !== 'undefined') ? String(__workshopId) : '';
+          function __withScriptScope(fn) {
+            var prevW = globalThis.__currentScriptWorkshopId;
+            var prevL = globalThis.__currentScriptLayer;
+            globalThis.__currentScriptWorkshopId = __scriptWorkshopId;
+            globalThis.__currentScriptLayer = thisLayer;
+            try { return fn(); }
+            finally {
+              globalThis.__currentScriptWorkshopId = prevW;
+              globalThis.__currentScriptLayer = prevL;
+            }
+          }
           var __initialized = false;
           var __events = \(eventMap);
           globalThis.__layers[__id] = {
             thisLayer: thisLayer,
             thisScene: thisScene,
             _init: function() {
-              if (typeof init === 'function') init();
-              __initialized = true;
-              if (typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, __props, true));
+              __withScriptScope(function() {
+                if (typeof init === 'function') init();
+                __initialized = true;
+                if (typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, __props, true));
+              });
             },
             _destroy: (typeof destroy === 'function') ? destroy : null,
             _tick: function() {
-              __timerHost.run();
-              if (typeof update === 'function') {
-                var result = update(thisLayer.text);
-                if (typeof result === 'string') thisLayer.text = result;
-              }
+              __withScriptScope(function() {
+                __timerHost.run();
+                if (typeof update === 'function') {
+                  var result = update(thisLayer.text);
+                  if (typeof result === 'string') thisLayer.text = result;
+                }
+              });
             },
             _event: function(name, event) {
-              var callback = __events[name];
-              if (callback) callback(globalThis.__normalizeSceneEvent(event));
+              __withScriptScope(function() {
+                var callback = __events[name];
+                if (callback) callback(globalThis.__normalizeSceneEvent(event));
+              });
             },
             _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
             _setProperties: function(changed) {
@@ -516,12 +698,9 @@ struct ScriptTransformer {
         let eventMap = eventRegistrationSource()
 
         return """
-        (function(__id) {
-          var __property = '\(property.rawValue)';
+        globalThis.__makePropertyFactory('\(property.rawValue)', function(__id, __property, __seedLayer, thisLayer) {
           var __kind = '\(kind)';
           var __props = Object.assign({}, globalThis.__layerSeedProps || {});
-          var __seedLayer = globalThis.__propertySeedLayer || {id:-__id, name:''};
-          var thisLayer = globalThis.__sceneLayerForSeed(__seedLayer);
           var __value = globalThis.__coerceSceneValue(globalThis.__propertySeedValue, __kind);
           thisLayer[__property] = __value;
           var thisScene = globalThis.__sceneHost;
@@ -569,26 +748,44 @@ struct ScriptTransformer {
             if (typeof result !== 'undefined') __value = globalThis.__coerceSceneValue(result, __kind);
             thisLayer[__property] = __value;
           }
+          var __scriptWorkshopId = (typeof __workshopId !== 'undefined') ? String(__workshopId) : '';
+          function __withScriptScope(fn) {
+            var prevW = globalThis.__currentScriptWorkshopId;
+            var prevL = globalThis.__currentScriptLayer;
+            globalThis.__currentScriptWorkshopId = __scriptWorkshopId;
+            globalThis.__currentScriptLayer = thisLayer;
+            try { return fn(); }
+            finally {
+              globalThis.__currentScriptWorkshopId = prevW;
+              globalThis.__currentScriptLayer = prevL;
+            }
+          }
           var __initialized = false;
           var __events = \(eventMap);
           globalThis.__layers[__id] = {
             thisLayer: thisLayer,
             thisScene: thisScene,
             _init: function() {
-              if (typeof init === 'function') __accept(init(__value));
-              __initialized = true;
-              if (typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, __props, true));
+              __withScriptScope(function() {
+                if (typeof init === 'function') __accept(init(__value));
+                __initialized = true;
+                if (typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, __props, true));
+              });
             },
             _destroy: (typeof destroy === 'function') ? destroy : null,
             _tick: function() {
-              __timerHost.run();
-              if (thisLayer[__property] !== __value) __value = globalThis.__coerceSceneValue(thisLayer[__property], __kind);
-              if (typeof update === 'function') __accept(update(__value));
+              __withScriptScope(function() {
+                __timerHost.run();
+                if (thisLayer[__property] !== __value) __value = globalThis.__coerceSceneValue(thisLayer[__property], __kind);
+                if (typeof update === 'function') __accept(update(__value));
+              });
             },
             _event: function(name, event) {
-              var callback = __events[name];
-              if (callback) callback(globalThis.__normalizeSceneEvent(event));
-              if (thisLayer[__property] !== __value) __value = globalThis.__coerceSceneValue(thisLayer[__property], __kind);
+              __withScriptScope(function() {
+                var callback = __events[name];
+                if (callback) callback(globalThis.__normalizeSceneEvent(event));
+                if (thisLayer[__property] !== __value) __value = globalThis.__coerceSceneValue(thisLayer[__property], __kind);
+              });
             },
             _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
             _setProperties: function(changed) {
@@ -664,24 +861,42 @@ struct ScriptTransformer {
             return builder;
           }
         \(body)
+          var __scriptWorkshopId = (typeof __workshopId !== 'undefined') ? String(__workshopId) : '';
+          function __withScriptScope(fn) {
+            var prevW = globalThis.__currentScriptWorkshopId;
+            var prevL = globalThis.__currentScriptLayer;
+            globalThis.__currentScriptWorkshopId = __scriptWorkshopId;
+            globalThis.__currentScriptLayer = thisLayer;
+            try { return fn(); }
+            finally {
+              globalThis.__currentScriptWorkshopId = prevW;
+              globalThis.__currentScriptLayer = prevL;
+            }
+          }
           var __initialized = false;
           var __events = \(eventMap);
           globalThis.__layers[__id] = {
             thisLayer: thisLayer,
             thisScene: thisScene,
             _init: function() {
-              if (typeof init === 'function') __accept(init(__value));
-              __initialized = true;
-              if (typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, __props, true));
+              __withScriptScope(function() {
+                if (typeof init === 'function') __accept(init(__value));
+                __initialized = true;
+                if (typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, __props, true));
+              });
             },
             _destroy: (typeof destroy === 'function') ? destroy : null,
             _tick: function() {
-              __timerHost.run();
-              if (typeof update === 'function') __accept(update(__value));
+              __withScriptScope(function() {
+                __timerHost.run();
+                if (typeof update === 'function') __accept(update(__value));
+              });
             },
             _event: function(name, event) {
-              var callback = __events[name];
-              if (callback) callback(globalThis.__normalizeSceneEvent(event));
+              __withScriptScope(function() {
+                var callback = __events[name];
+                if (callback) callback(globalThis.__normalizeSceneEvent(event));
+              });
             },
             _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
             _setProperties: function(changed) {

@@ -27,6 +27,7 @@
 //
 
 import Foundation
+import simd
 
 public struct WEParticleChildDocument: Codable, Equatable, Sendable {
 
@@ -40,18 +41,66 @@ public struct WEParticleChildDocument: Codable, Equatable, Sendable {
 
     public let type: String?
 
-    public init(id: Int, name: String, type: String? = nil) {
+    /// Optional child-level max particle count override authored on the
+    /// parent's `children[i].maxcount` entry.
+    public let maxcount: Int?
+
+    /// Optional child-level 3D scale multiplier authored on the parent's
+    /// `children[i].scale` entry (e.g. `"2 2 2"`).
+    public let scale: SIMD3<Float>?
+
+    public init(
+        id: Int,
+        name: String,
+        type: String? = nil,
+        maxcount: Int? = nil,
+        scale: SIMD3<Float>? = nil
+    ) {
         self.id = id
         self.name = name
         self.type = type
+        self.maxcount = maxcount
+        self.scale = scale
     }
 
     private enum CodingKeys: String, CodingKey {
         case id
         case name
         case type
+        case maxcount
+        case scale
         // `instanceoverride` is intentionally omitted (Requirement 1.6).
         // The loader handles its presence/absence via secondary JSON
         // inspection rather than exposing the deferred field here.
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        type = try c.decodeIfPresent(String.self, forKey: .type)
+        if let directMax = try? c.decodeIfPresent(Int.self, forKey: .maxcount) {
+            maxcount = directMax
+        } else if let rawMax = try c.decodeIfPresent(WESceneSettingValue.self, forKey: .maxcount) {
+            maxcount = WEParticleValueExtractor.intValue(from: rawMax)
+        } else {
+            maxcount = nil
+        }
+        if let rawScale = try c.decodeIfPresent(WESceneSettingValue.self, forKey: .scale) {
+            scale = WEParticleValueExtractor.vec3Value(from: rawScale)
+        } else {
+            scale = nil
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(type, forKey: .type)
+        try c.encodeIfPresent(maxcount, forKey: .maxcount)
+        if let scale {
+            try c.encode(WEVectorParser.formatVec3(scale), forKey: .scale)
+        }
     }
 }

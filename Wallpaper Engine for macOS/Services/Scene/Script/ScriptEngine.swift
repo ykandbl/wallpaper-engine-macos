@@ -55,6 +55,44 @@ struct SceneScriptRuntimePropertyBatchEntry: Equatable {
     let property: WESceneScriptedProperty
 }
 
+struct SceneScriptDynamicLayerCreation: Equatable {
+    let id: Int
+    let asset: String
+    let name: String
+    let workshopId: String
+    let creatorId: Int?
+    let origin: SIMD3<Float>
+    let scale: SIMD3<Float>
+    let anglesRadians: SIMD3<Float>
+    let alpha: Float
+    let color: SIMD3<Float>
+    let visible: Bool
+    let alignment: String
+    let parallaxDepth: SIMD2<Float>
+}
+
+struct SceneScriptStructuralState: Equatable {
+    let createdLayers: [SceneScriptDynamicLayerCreation]
+    let destroyedLayerIDs: Set<Int>
+    let orderedLayerIDs: [Int]
+
+    // Dynamic IDs are monotonically allocated. Destruction is terminal even
+    // when both events arrive before the renderer drains the first batch.
+    var liveCreations: [SceneScriptDynamicLayerCreation] {
+        guard !destroyedLayerIDs.isEmpty else { return createdLayers }
+        return createdLayers.filter { !destroyedLayerIDs.contains($0.id) }
+    }
+
+    var isEmpty: Bool {
+        createdLayers.isEmpty && destroyedLayerIDs.isEmpty && orderedLayerIDs.isEmpty
+    }
+}
+
+struct SceneScriptLayerExtraMutation: Equatable {
+    var alignment: String?
+    var parallaxDepth: SIMD2<Float>?
+}
+
 private struct SceneScriptPropertyFactoryKey: Hashable {
     let source: String
     let property: WESceneScriptedProperty
@@ -476,6 +514,8 @@ public final class ScriptEngine {
     private var drainHostActionsFunction: JSValue?
     private var drainLayerMutationsFunction: JSValue?
     private var drainAcknowledgedLayerMutationsFunction: JSValue?
+    private var drainStructuralEventsFunction: JSValue?
+    private var pendingExtraLayerMutations: [Int: SceneScriptLayerExtraMutation] = [:]
     private var makeRuntimePropertyBatchFunction: JSValue?
     private var makeRuntimeTextBatchFunction: JSValue?
     private var runtimePropertyBatchPlan: RuntimePropertyBatchPlan?
@@ -703,6 +743,9 @@ public final class ScriptEngine {
         drainHostActionsFunction = ctx.evaluateScript(Self.drainHostActionsSource)
         drainLayerMutationsFunction = ctx.evaluateScript(
             Self.drainLayerMutationsSource
+        )
+        drainStructuralEventsFunction = ctx.evaluateScript(
+            Self.drainStructuralEventsSource
         )
         let preparedRuntime = ctx.evaluateScript(
             Self.preparedTickReadbackSource
@@ -1920,13 +1963,29 @@ public final class ScriptEngine {
         var mutations: [
             Int: [WESceneScriptedProperty: WESceneSettingValue]
         ] = [:]
+        var extraMutations: [Int: SceneScriptLayerExtraMutation] = [:]
         for (rawID, rawFields) in root {
             guard let id = Int(rawID), id >= 0,
                   let fields = rawFields as? [String: Any] else {
                 continue
             }
             var converted: [WESceneScriptedProperty: WESceneSettingValue] = [:]
+            var extra = SceneScriptLayerExtraMutation()
+            var hasExtra = false
             for (rawProperty, rawValue) in fields {
+                if rawProperty == "alignment", let alignment = rawValue as? String {
+                    extra.alignment = alignment
+                    hasExtra = true
+                    continue
+                }
+                if rawProperty == "parallaxDepth",
+                   let values = rawValue as? [Any], values.count >= 2,
+                   let x = Self.finiteDouble(values[0]),
+                   let y = Self.finiteDouble(values[1]) {
+                    extra.parallaxDepth = SIMD2<Float>(Float(x), Float(y))
+                    hasExtra = true
+                    continue
+                }
                 guard let property = WESceneScriptedProperty(
                     rawValue: rawProperty
                 ), let value = Self.sceneSettingValue(
@@ -1940,8 +1999,112 @@ public final class ScriptEngine {
             if !converted.isEmpty {
                 mutations[id] = converted
             }
+            if hasExtra {
+                extraMutations[id] = extra
+            }
+        }
+        if !extraMutations.isEmpty {
+            for (id, extra) in extraMutations {
+                var merged = pendingExtraLayerMutations[id] ?? SceneScriptLayerExtraMutation()
+                if let alignment = extra.alignment { merged.alignment = alignment }
+                if let parallaxDepth = extra.parallaxDepth { merged.parallaxDepth = parallaxDepth }
+                pendingExtraLayerMutations[id] = merged
+            }
         }
         return mutations
+    }
+
+    func drainExtraLayerMutations() -> [Int: SceneScriptLayerExtraMutation] {
+        guard !pendingExtraLayerMutations.isEmpty else { return [:] }
+        let drained = pendingExtraLayerMutations
+        pendingExtraLayerMutations.removeAll(keepingCapacity: true)
+        return drained
+    }
+
+    func drainStructuralChanges() -> SceneScriptStructuralState {
+        guard !contextDisabled, let ctx = context else {
+            return SceneScriptStructuralState(createdLayers: [], destroyedLayerIDs: [], orderedLayerIDs: [])
+        }
+        let result: JSValue?
+        if let drainStructuralEventsFunction {
+            result = drainStructuralEventsFunction.call(withArguments: [])
+        } else {
+            result = ctx.evaluateScript("(\(Self.drainStructuralEventsSource))()")
+        }
+        guard let result, !result.isNull, !result.isUndefined,
+              let json = result.toString(),
+              !json.isEmpty,
+              let data = json.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return SceneScriptStructuralState(createdLayers: [], destroyedLayerIDs: [], orderedLayerIDs: [])
+        }
+        let rawEvents = root["events"] as? [[String: Any]] ?? []
+        let rawOrder = root["order"] as? [Any] ?? []
+        var created: [SceneScriptDynamicLayerCreation] = []
+        var destroyed = Set<Int>()
+        for event in rawEvents {
+            guard let type = event["type"] as? String else { continue }
+            let id = (event["id"] as? NSNumber)?.intValue ?? (event["id"] as? Int) ?? -1
+            guard id >= 0 else { continue }
+            switch type {
+            case "createLayer":
+                let asset = event["asset"] as? String ?? ""
+                let name = event["name"] as? String ?? ""
+                let workshopId = event["workshopId"] as? String ?? ""
+                let rawCreatorId = (event["creatorId"] as? NSNumber)?.intValue ?? (event["creatorId"] as? Int) ?? -1
+                let creatorId = rawCreatorId >= 0 ? rawCreatorId : nil
+                func vec3(_ key: String, fallback: SIMD3<Float>) -> SIMD3<Float> {
+                    guard let arr = event[key] as? [Any], arr.count >= 3,
+                          let x = Self.finiteDouble(arr[0]),
+                          let y = Self.finiteDouble(arr[1]),
+                          let z = Self.finiteDouble(arr[2]) else {
+                        return fallback
+                    }
+                    return SIMD3<Float>(Float(x), Float(y), Float(z))
+                }
+                func vec2(_ key: String, fallback: SIMD2<Float>) -> SIMD2<Float> {
+                    guard let arr = event[key] as? [Any], arr.count >= 2,
+                          let x = Self.finiteDouble(arr[0]),
+                          let y = Self.finiteDouble(arr[1]) else {
+                        return fallback
+                    }
+                    return SIMD2<Float>(Float(x), Float(y))
+                }
+                let anglesDeg = vec3("angles", fallback: .zero)
+                let degToRad = Float.pi / 180.0
+                let alpha = event["alpha"].flatMap(Self.finiteDouble).map(Float.init) ?? 1.0
+                let visible = (event["visible"] as? Bool) ?? true
+                let alignment = event["alignment"] as? String ?? ""
+                created.append(SceneScriptDynamicLayerCreation(
+                    id: id,
+                    asset: asset,
+                    name: name,
+                    workshopId: workshopId,
+                    creatorId: creatorId,
+                    origin: vec3("origin", fallback: .zero),
+                    scale: vec3("scale", fallback: .one),
+                    anglesRadians: anglesDeg * degToRad,
+                    alpha: alpha,
+                    color: vec3("color", fallback: .one),
+                    visible: visible,
+                    alignment: alignment,
+                    parallaxDepth: vec2("parallaxDepth", fallback: .zero)
+                ))
+            case "destroyLayer":
+                destroyed.insert(id)
+            default:
+                break
+            }
+        }
+        let orderedIDs = rawOrder.compactMap { item -> Int? in
+            if let num = item as? NSNumber { return num.intValue }
+            return item as? Int
+        }.filter { $0 >= 0 }
+        return SceneScriptStructuralState(
+            createdLayers: created,
+            destroyedLayerIDs: destroyed,
+            orderedLayerIDs: orderedIDs
+        )
     }
 
     private static func vectorValueFunctionSource(
@@ -2084,6 +2247,13 @@ public final class ScriptEngine {
             if (!captured || !sameNumber(captured.alpha, alpha)) {
               values.alpha = alpha;
             }
+          }
+          if (dirty.alignment) {
+            values.alignment = String(layer.alignment || '');
+          }
+          if (dirty.parallaxDepth) {
+            var pd = layer.parallaxDepth || {};
+            values.parallaxDepth = [Number(pd.x || 0), Number(pd.y || 0)];
           }
           Object.keys(dirty).forEach(function(name){ delete dirty[name]; });
           if (indexed) dirty.__queuedForDrain = false;
@@ -2280,6 +2450,18 @@ public final class ScriptEngine {
     })
     """
 
+    private static let drainStructuralEventsSource = #"""
+    (function(){
+      var events = globalThis.__sceneStructuralEvents;
+      if (!events || events.length === 0) return null;
+      globalThis.__sceneStructuralEvents = [];
+      var order = (globalThis.__sceneLayerOrder || []).map(function(layer){
+        return Number(layer && layer.id);
+      });
+      return JSON.stringify({events: events, order: order});
+    })
+    """#
+
     private static let drainLayerMutationsSource = #"""
     (function(){
       var result = {};
@@ -2304,6 +2486,11 @@ public final class ScriptEngine {
         });
         if (dirty.visible) values.visible = Boolean(layer.visible);
         if (dirty.alpha) values.alpha = Number(layer.alpha);
+        if (dirty.alignment) values.alignment = String(layer.alignment || '');
+        if (dirty.parallaxDepth) {
+          var pd = layer.parallaxDepth || {};
+          values.parallaxDepth = [Number(pd.x || 0), Number(pd.y || 0)];
+        }
         Object.keys(dirty).forEach(function(name){ delete dirty[name]; });
         if (indexed) dirty.__queuedForDrain = false;
         result[key] = values;
@@ -2657,6 +2844,55 @@ public final class ScriptEngine {
             object,
             &exception
         ) == expectedCount && exception == nil
+    }
+
+    var hasUninitializedLayers: Bool {
+        layerInitialized.values.contains(false)
+    }
+
+    func hasUninitializedLayer(_ handle: ScriptLayerHandle) -> Bool {
+        guard handle != kInvalidLayerHandle, activeHandles.contains(handle) else {
+            return false
+        }
+        return layerInitialized[handle] == false
+    }
+
+    /// Runs a layer script's `_init` hook at most once without immediately
+    /// executing `_tick`. Used to complete all scene `init()` hooks before any
+    /// first-frame `update()` reads cross-script `shared` state.
+    func initializeLayerIfNeeded(
+        handle: ScriptLayerHandle,
+        time: Double,
+        deltaTime: Double,
+        fps: Double
+    ) {
+        guard !contextDisabled, context != nil else { return }
+        guard handle != kInvalidLayerHandle, activeHandles.contains(handle) else { return }
+        guard layerInitialized[handle] == false else { return }
+
+        let usePreparedTick = Self.fusedSceneScriptTickReadbackEnabled
+            && tickPreparedLayerFunction != nil
+            && resetSceneTimingFunction != nil
+            && prepareSceneTiming(
+                time: time,
+                deltaTime: deltaTime,
+                fps: fps
+            )
+        if usePreparedTick {
+            resetSceneTimingFunction?.call(withArguments: [])
+        } else {
+            updateSceneContextFunction?.call(
+                withArguments: [time, deltaTime, fps]
+            )
+        }
+
+        lastException = nil
+        initLayerFunction?.call(withArguments: [handle])
+        if let exc = lastException {
+            report(.scriptInit, handle: handle, exception: exc)
+            logger.warning("[ScriptTextError] phase=\"init\" handle=\(handle) error=\"\(exc, privacy: .private)\"")
+        }
+        layerInitialized[handle] = true
     }
 
     /// Advances a layer by one tick. Calls _init on first tick, then _tick

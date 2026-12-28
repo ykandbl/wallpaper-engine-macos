@@ -157,6 +157,11 @@ struct ScenePropertyAnimationState {
 }
 
 enum SceneAuxiliaryScriptTarget: Hashable {
+    case materialConstant(
+        objectId: Int,
+        passIndex: Int,
+        name: String
+    )
     case effectVisible(objectId: Int, effectIndex: Int)
     case effectConstant(
         objectId: Int,
@@ -168,7 +173,8 @@ enum SceneAuxiliaryScriptTarget: Hashable {
 
     var objectId: Int {
         switch self {
-        case .effectVisible(let objectId, _),
+        case .materialConstant(let objectId, _, _),
+             .effectVisible(let objectId, _),
              .effectConstant(let objectId, _, _, _),
              .textMaxWidth(let objectId):
             return objectId
@@ -177,6 +183,8 @@ enum SceneAuxiliaryScriptTarget: Hashable {
 
     var propertyName: String {
         switch self {
+        case .materialConstant(_, _, let name):
+            return name
         case .effectVisible:
             return "visible"
         case .effectConstant(_, _, _, let name):
@@ -262,7 +270,10 @@ extension WELoadedScene {
             ? objects.map(ScenePropertyScriptSource.init)
             : sceneObjects.map(ScenePropertyScriptSource.init)
         let hasPropertyScripts = propertySources.contains { !$0.scripts.isEmpty }
-        let auxiliarySources = Self.auxiliaryScriptSources(from: sceneObjects)
+        let auxiliarySources = Self.auxiliaryScriptSources(
+            from: sceneObjects,
+            loadedObjects: objects
+        )
         guard !pendingScriptedTextStates.isEmpty
                 || hasPropertyScripts
                 || !auxiliarySources.isEmpty else {
@@ -473,7 +484,11 @@ extension WELoadedScene {
         }
         auxiliaryScriptStates = auxiliaryStates
         auxiliaryScriptKeys = auxiliaryKeys
-        applyScriptLayerMutations(engine.drainLayerMutations())
+        applyDynamicLayerStructuralState(engine.drainStructuralChanges())
+        applyScriptLayerMutations(
+            engine.drainLayerMutations(),
+            extras: engine.drainExtraLayerMutations()
+        )
     }
 
     @MainActor
@@ -526,7 +541,30 @@ extension WELoadedScene {
         fps: Double
     ) -> [SceneScriptHostAction] {
         guard let scriptEngine else { return [] }
-        if let batch = scriptEngine.tickRuntimePropertyBatch(
+        let hadUninitializedLayers = scriptEngine.hasUninitializedLayers
+        if hadUninitializedLayers {
+            for key in scriptedPropertyKeys {
+                guard let state = scriptedPropertyStates[key] else { continue }
+                scriptEngine.initializeLayerIfNeeded(
+                    handle: state.handle,
+                    time: time,
+                    deltaTime: deltaTime,
+                    fps: fps
+                )
+            }
+            for key in auxiliaryScriptKeys {
+                guard let state = auxiliaryScriptStates[key] else { continue }
+                scriptEngine.initializeLayerIfNeeded(
+                    handle: state.handle,
+                    time: time,
+                    deltaTime: deltaTime,
+                    fps: fps
+                )
+            }
+            applyDynamicLayerStructuralState(scriptEngine.drainStructuralChanges())
+        }
+        if !hadUninitializedLayers,
+           let batch = scriptEngine.tickRuntimePropertyBatch(
             time: time,
             deltaTime: deltaTime,
             fps: fps
@@ -542,13 +580,22 @@ extension WELoadedScene {
         } else {
             for key in scriptedPropertyKeys {
                 guard var state = scriptedPropertyStates[key] else { continue }
-                if let value = scriptEngine.tickRuntimePropertyValue(
-                    handle: state.handle,
-                    property: state.property,
-                    time: time,
-                    deltaTime: deltaTime,
-                    fps: fps
-                ) {
+                let nextValue = hadUninitializedLayers
+                    ? scriptEngine.tickPropertyValue(
+                        handle: state.handle,
+                        property: state.property,
+                        time: time,
+                        deltaTime: deltaTime,
+                        fps: fps
+                    )
+                    : scriptEngine.tickRuntimePropertyValue(
+                        handle: state.handle,
+                        property: state.property,
+                        time: time,
+                        deltaTime: deltaTime,
+                        fps: fps
+                    )
+                if let value = nextValue {
                     state.currentValue = value
                     scriptedPropertyStates[key] = state
                 }
@@ -567,7 +614,11 @@ extension WELoadedScene {
                 auxiliaryScriptStates[key] = state
             }
         }
-        applyScriptLayerMutations(scriptEngine.drainLayerMutations())
+        applyDynamicLayerStructuralState(scriptEngine.drainStructuralChanges())
+        applyScriptLayerMutations(
+            scriptEngine.drainLayerMutations(),
+            extras: scriptEngine.drainExtraLayerMutations()
+        )
         scriptEngine.applyScriptBones()
         recordSceneScriptStabilityIfEnabled()
         return scriptEngine.drainHostActions()
@@ -765,6 +816,7 @@ extension WELoadedScene {
         effectIndex: Int,
         passIndex: Int
     ) -> [String: WESceneSettingValue] {
+        let effectiveObjectID = clonedObjectTemplateIDs[objectId] ?? objectId
         var values: [String: WESceneSettingValue] = [:]
         for key in auxiliaryScriptKeys {
             guard case .effectConstant(
@@ -773,8 +825,30 @@ extension WELoadedScene {
                 let candidatePassIndex,
                 let name
             ) = key,
-                  candidateObjectID == objectId,
+                  candidateObjectID == effectiveObjectID,
                   candidateEffectIndex == effectIndex,
+                  candidatePassIndex == passIndex,
+                  let state = auxiliaryScriptStates[key] else {
+                continue
+            }
+            values[name] = state.currentValue
+        }
+        return values
+    }
+
+    func scriptedMaterialConstants(
+        objectId: Int,
+        passIndex: Int
+    ) -> [String: WESceneSettingValue] {
+        let effectiveObjectID = clonedObjectTemplateIDs[objectId] ?? objectId
+        var values: [String: WESceneSettingValue] = [:]
+        for key in auxiliaryScriptKeys {
+            guard case .materialConstant(
+                let candidateObjectID,
+                let candidatePassIndex,
+                let name
+            ) = key,
+                  candidateObjectID == effectiveObjectID,
                   candidatePassIndex == passIndex,
                   let state = auxiliaryScriptStates[key] else {
                 continue
@@ -846,7 +920,11 @@ extension WELoadedScene {
                 auxiliaryScriptStates[key] = updated
             }
         }
-        applyScriptLayerMutations(scriptEngine.drainLayerMutations())
+        applyDynamicLayerStructuralState(scriptEngine.drainStructuralChanges())
+        applyScriptLayerMutations(
+            scriptEngine.drainLayerMutations(),
+            extras: scriptEngine.drainExtraLayerMutations()
+        )
         return scriptEngine.drainHostActions()
     }
 
@@ -864,6 +942,9 @@ extension WELoadedScene {
             scriptedPropertyStates.removeAll(keepingCapacity: false)
             scriptedPropertyKeys.removeAll(keepingCapacity: false)
             scriptedLayerValues.removeAll(keepingCapacity: false)
+            scriptedLayerAlignments.removeAll(keepingCapacity: false)
+            scriptedLayerParallaxDepths.removeAll(keepingCapacity: false)
+            clonedObjectTemplateIDs.removeAll(keepingCapacity: false)
             requiresRuntimeObjectRefreshEachFrame = false
             sceneScriptStabilityDiagnostics = nil
             auxiliaryScriptStates.removeAll(keepingCapacity: false)
@@ -947,10 +1028,33 @@ extension WELoadedScene {
     }
 
     private static func auxiliaryScriptSources(
-        from objects: [WESceneObject]
+        from objects: [WESceneObject],
+        loadedObjects: [WELoadedObject] = []
     ) -> [SceneAuxiliaryScriptSource] {
+        let loadedByID = Dictionary(
+            loadedObjects.map { ($0.id, $0) },
+            uniquingKeysWith: { _, newest in newest }
+        )
         var sources: [SceneAuxiliaryScriptSource] = []
         for object in objects {
+            if let loaded = loadedByID[object.id] {
+                for (passIndex, pass) in loaded.materialPasses.enumerated() {
+                    for name in pass.constantValues.keys.sorted() {
+                        guard let rawValue = pass.constantValues[name],
+                              let descriptor = rawValue.scenePropertyScript else {
+                            continue
+                        }
+                        sources.append(SceneAuxiliaryScriptSource(
+                            target: .materialConstant(
+                                objectId: object.id,
+                                passIndex: passIndex,
+                                name: name
+                            ),
+                            descriptor: descriptor
+                        ))
+                    }
+                }
+            }
             for (effectIndex, effect) in (object.effects ?? []).enumerated() {
                 if let descriptor = effect.visibleScript {
                     sources.append(SceneAuxiliaryScriptSource(
@@ -1043,7 +1147,8 @@ extension WELoadedScene {
     private func applyScriptLayerMutations(
         _ mutations: [
             Int: [WESceneScriptedProperty: WESceneSettingValue]
-        ]
+        ],
+        extras: [Int: SceneScriptLayerExtraMutation] = [:]
     ) {
         for (objectID, values) in mutations {
             for (property, value) in values {
@@ -1060,6 +1165,17 @@ extension WELoadedScene {
                     scriptedPropertyStates[key]?.currentValue = value
                 } else {
                     scriptedLayerValues[key] = value
+                }
+            }
+        }
+        if !extras.isEmpty {
+            requiresRuntimeObjectRefreshEachFrame = true
+            for (objectID, extra) in extras {
+                if let alignment = extra.alignment {
+                    scriptedLayerAlignments[objectID] = alignment
+                }
+                if let parallaxDepth = extra.parallaxDepth {
+                    scriptedLayerParallaxDepths[objectID] = parallaxDepth
                 }
             }
         }
