@@ -89,6 +89,47 @@ final class ShaderHLSLScalarVectorMaxTests: XCTestCase {
         try assertGlslangAccepts(output, context: "3377869625 test_shader")
     }
 
+    func testNestedIncludePreservesWindowsLinesAndFollowingDefinitions() throws {
+        for end in ["\r\n", "\n", "\r"] {
+            let output = try WPEShaderPreprocessor.preprocess(.init(
+                source: "#include \"outer\"\nvoid main() { gl_FragColor = vec4(sum()); }",
+                stage: .fragment,
+                resolveInclude: { path in
+                    switch path {
+                    case "outer":
+                        return ["#include \"one\"", "#include \"two\"", "float sum() { return first() + second(); }"]
+                            .joined(separator: end)
+                    case "one": return "float first() { return 1.0; }"
+                    default: return "float second() { return 2.0; }"
+                    }
+                }
+            )).glsl330
+            XCTAssertTrue(output.contains("float sum()"))
+            try assertGlslangAccepts(output, context: "nested header")
+        }
+    }
+
+    func testScalarSwizzleAndMixedInterpolationRetryOnlyOnMatchingFailures() throws {
+        let source = """
+        #version 330
+        out vec4 color;
+        void main() {
+            float a = 0.25;
+            vec3 c = mix(0.5, a.xxx, a);
+            color = vec4(mix(c, 1.0, a) + mix(c, vec3(0), a), 1);
+        }
+        """
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: "syntax error"))
+        let mixed = "'mix' : no matching overloaded function found"
+        let scalar = "'scalar swizzle' : not supported"
+        let result = try XCTUnwrap(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: scalar + mixed))
+        try assertGlslangAccepts(result, context: "scalar compatibility")
+        XCTAssertFalse(try XCTUnwrap(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: mixed))
+            .contains("420pack"))
+        XCTAssertFalse(try XCTUnwrap(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: scalar))
+            .contains("mix(float"))
+    }
+
     private func assertGlslangAccepts(_ source: String, context: String) throws {
         let executable = TestEnvironment.tool("glslangValidator")
         guard FileManager.default.isExecutableFile(atPath: executable) else {

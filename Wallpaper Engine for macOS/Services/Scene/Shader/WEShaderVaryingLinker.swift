@@ -55,18 +55,21 @@ enum WEShaderVaryingLinker {
             }
         )
 
-        // The modern reference resolves same-base varying width mismatches to
-        // the wider type. Restrict the Metal bridge to the meaningful case:
-        // the vertex producer has the wider value and the fragment consumes a
-        // prefix of it. Unrelated type mismatches remain untouched so Metal
-        // can report the original contract error.
+        // Bridge only the shared prefix. Never invent missing components
+        // if the fragment actually reads beyond the producer's width.
         let widthBridges = fragmentVaryings.compactMap { fragment -> WidthBridge? in
             guard let vertex = vertexByName[fragment.name],
                   let producerType = decomposeScalarVector(vertex.typeSignature),
                   let consumerType = decomposeScalarVector(fragment.typeSignature),
                   producerType.base == consumerType.base,
-                  producerType.width > consumerType.width else {
+                  producerType.width != consumerType.width else {
                 return nil
+            }
+            if producerType.width < consumerType.width {
+                guard producerType.width >= 2,
+                      readsOnlyPrefix(fragment, width: producerType.width, in: fragmentMSL) else {
+                    return nil
+                }
             }
             if vertex.location != fragment.location {
                 canonicalFragmentLocations[fragment.name] = vertex.location
@@ -86,7 +89,7 @@ enum WEShaderVaryingLinker {
             )
         }
 
-        let bridgedFragment = bridgeNarrowFragmentInputs(
+        let bridgedFragment = bridgeFragmentInputs(
             in: fragmentMSL,
             bridges: widthBridges
         )
@@ -133,7 +136,23 @@ enum WEShaderVaryingLinker {
         return ScalarVectorType(base: base, width: width)
     }
 
-    private static func bridgeNarrowFragmentInputs(
+    /// SPIRV-Cross sometimes retains a float4 declaration for a float2 UV.
+    /// Narrow it only when every access is an explicit, in-bounds swizzle.
+    private static func readsOnlyPrefix(_ field: Varying, width: Int, in msl: String) -> Bool {
+        guard let input = stageInputParameterName(in: msl) else { return false }
+        let member = NSRegularExpression.escapedPattern(for: field.name)
+        let parameter = NSRegularExpression.escapedPattern(for: input)
+        let pattern = #"\b\#(parameter)\s*\.\s*\#(member)\b(?:\s*\.\s*(\w+))?"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+        let uses = regex.matches(in: msl, range: NSRange(msl.startIndex..., in: msl))
+        let allowed = "xyzw".prefix(width)
+        return !uses.isEmpty && uses.allSatisfy { match in
+            guard let range = Range(match.range(at: 1), in: msl) else { return false }
+            return msl[range].allSatisfy { allowed.contains($0) }
+        }
+    }
+
+    private static func bridgeFragmentInputs(
         in msl: String,
         bridges: [WidthBridge]
     ) -> String {
@@ -144,13 +163,16 @@ enum WEShaderVaryingLinker {
         for bridge in bridges {
             let fragment = bridge.fragment
             let declaration = "\(fragment.typeSignature) \(fragment.name) [[user(locn\(fragment.location))]]"
-            let widenedDeclaration = "\(bridge.producerType) \(fragment.name) [[user(locn\(fragment.location))]]"
+            let linkedDeclaration = "\(bridge.producerType) \(fragment.name) [[user(locn\(fragment.location))]]"
             guard result.contains(declaration) else { continue }
             result = result.replacingOccurrences(
                 of: declaration,
-                with: widenedDeclaration
+                with: linkedDeclaration
             )
 
+            // A narrower declaration already has explicit, verified swizzles.
+            guard let producer = decomposeScalarVector(bridge.producerType),
+                  producer.width > bridge.consumerWidth else { continue }
             let swizzle = String("xyzw".prefix(bridge.consumerWidth))
             let escapedInput = NSRegularExpression.escapedPattern(for: inputName)
             let escapedName = NSRegularExpression.escapedPattern(for: fragment.name)

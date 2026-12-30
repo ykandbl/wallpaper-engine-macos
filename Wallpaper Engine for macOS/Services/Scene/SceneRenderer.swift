@@ -4362,7 +4362,8 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         // offscreen layer straight-alpha is essential for shaders such as
         // audio bars, which legitimately emit RGB while alpha is zero.
         let compositeMode = WEPassthroughLayerRenderPolicy.effectLayerCompositeMode(
-            blendMode: obj.blendMode
+            blendMode: obj.blendMode,
+            offscreenBlend: obj.materialPasses.first?.blendMode
         )
         let compositePipeline: MTLRenderPipelineState
         switch compositeMode {

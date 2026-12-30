@@ -598,6 +598,22 @@ final class RenderCompatibilityPolicyTests: XCTestCase {
         )
     }
 
+    func testMultipartCutoutsAccumulateBeforeEffectsWithoutDoubleAlpha() {
+        typealias Policy = WEPassthroughLayerRenderPolicy
+        XCTAssertNil(Policy.materialBlendModeOverride(
+            isPassthroughLayer: false, copyBackground: true, hasEffectLayer: true, layeredPuppet: true
+        ))
+        XCTAssertEqual(Policy.materialBlendModeOverride(
+            isPassthroughLayer: true, copyBackground: false, hasEffectLayer: true, layeredPuppet: true
+        ), .disabled)
+        XCTAssertEqual(Policy.effectLayerCompositeMode(blendMode: .translucent, offscreenBlend: .translucent),
+                       .premultipliedOver)
+        XCTAssertEqual(Policy.effectLayerCompositeMode(blendMode: .translucent, offscreenBlend: .disabled),
+                       .straightAlphaOver)
+        XCTAssertEqual(Policy.effectLayerCompositeMode(blendMode: .additive, offscreenBlend: .disabled),
+                       .straightAlphaAdditive)
+    }
+
     func test_effectLayerForcesStraightAlphaMaterialOutput() {
         XCTAssertEqual(
             WEPassthroughLayerRenderPolicy.materialBlendModeOverride(

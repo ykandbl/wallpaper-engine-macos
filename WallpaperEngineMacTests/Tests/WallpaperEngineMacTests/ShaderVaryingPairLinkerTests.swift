@@ -105,6 +105,29 @@ final class ShaderVaryingPairLinkerTests: XCTestCase {
         XCTAssertFalse(linked.fragmentMSL.contains("WE_LINK_PLACEHOLDER"))
     }
 
+    func testNarrowProducerOnlySuppliesExplicitlyReadComponents() {
+        let vertex = "float2 coord [[user(locn3)]];"
+        let fragment = """
+        struct main0_in {
+            float4 coord [[user(locn0)]];
+        };
+        fragment float4 main0(main0_in args [[stage_in]]) {
+            return float4(args.coord.xy, args.coord.x, args.coord.y);
+        }
+        """
+        let result = WEShaderVaryingLinker.link(vertexMSL: vertex, fragmentMSL: fragment)
+        XCTAssertTrue(result.didRelink)
+        XCTAssertEqual(result.vertexMSL, vertex)
+        XCTAssertTrue(result.fragmentMSL.contains("float2 coord [[user(locn3)]];"))
+        XCTAssertTrue(result.fragmentMSL.contains("args.coord.xy, args.coord.x, args.coord.y"))
+        for unsafe in ["args.coord", "args.coord.z", "args.coord.xw", "args.coord[0]"] {
+            let source = fragment.replacingOccurrences(of: "args.coord.y)", with: unsafe + ")")
+            let rejected = WEShaderVaryingLinker.link(vertexMSL: vertex, fragmentMSL: source)
+            XCTAssertFalse(rejected.didRelink)
+            XCTAssertEqual(rejected.fragmentMSL, source)
+        }
+    }
+
     func testWiderProducerBridgesNarrowFragmentConsumer() {
         let vertex = """
         struct main0_out

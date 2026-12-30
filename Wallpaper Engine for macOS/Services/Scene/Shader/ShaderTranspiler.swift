@@ -294,12 +294,21 @@ public final class ShaderTranspiler {
         // --suppress-warnings: silences the large volume of warnings that
         //   relaxed mode produces.
         let stageFlag = request.stage == .vertex ? "vert" : "frag"
-        let (exitCode, stdout, stderr) = runProcess(
-            toolPath,
-            arguments: ["-G", "--auto-map-locations", "--auto-map-bindings",
-                        "--relaxed-errors", "--suppress-warnings",
-                        "-S", stageFlag, "-o", tmpOutput.path, tmpInput.path]
-        )
+        let arguments = ["-G", "--auto-map-locations", "--auto-map-bindings",
+                         "--relaxed-errors", "--suppress-warnings",
+                         "-S", stageFlag, "-o", tmpOutput.path, tmpInput.path]
+        var (exitCode, stdout, stderr) = runProcess(toolPath, arguments: arguments)
+        if exitCode != 0, let retry = WPEShaderPreprocessor.compatibilityRetry(
+            glslSource, diagnostics: stdout + stderr
+        ) {
+            try retry.write(to: tmpInput, atomically: true, encoding: .utf8)
+            let second = runProcess(toolPath, arguments: arguments)
+            exitCode = second.0
+            if exitCode != 0 {
+                stdout += "\nCompatibility retry:\n" + second.1
+                stderr += "\n" + second.2
+            }
+        }
 
         guard exitCode == 0 else {
             throw try makeGlslangError(

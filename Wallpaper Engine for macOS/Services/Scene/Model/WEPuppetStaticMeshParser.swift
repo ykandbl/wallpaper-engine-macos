@@ -1095,7 +1095,7 @@ public final class WEPuppetAnimator {
         guard scriptDriven || !layers.isEmpty else {
             throw WEPuppetAnimationRuntimeError.missingLayers
         }
-        guard layers.allSatisfy({ (scriptDriven || !$0.additive) && !$0.blendIn && !$0.blendOut }) else {
+        guard layers.allSatisfy({ !$0.blendIn && !$0.blendOut }) else {
             throw WEPuppetAnimationRuntimeError.unsupportedLayerFeatures
         }
 
@@ -1115,6 +1115,9 @@ public final class WEPuppetAnimator {
             }
         }
 
+        // Additive clips accumulate deltas relative to each joint’s bind rotation,
+        // even when no SceneScript accesses the skeleton.
+        let keepBind = layers.isEmpty || scriptDriven || layers.contains(where: \.additive)
         var localBind: [simd_float4x4] = []
         var combinedBind: [simd_float4x4] = []
         var inverseBind: [simd_float4x4] = []
@@ -1129,7 +1132,7 @@ public final class WEPuppetAnimator {
             guard Self.isFinite(combined), Self.isFinite(inverse) else {
                 throw WEPuppetAnimationRuntimeError.invalidBindMatrix
             }
-            if layers.isEmpty || scriptDriven { localBind.append(local) }
+            if keepBind { localBind.append(local) }
             combinedBind.append(combined)
             inverseBind.append(inverse)
         }

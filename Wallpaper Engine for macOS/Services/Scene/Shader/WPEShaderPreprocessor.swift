@@ -152,6 +152,28 @@ public enum WPEShaderPreprocessor {
 
     // MARK: - Internal steps (visible for testing)
 
+    /// Retry only shaders rejected for these HLSL conversions. Leave working
+    /// GLSL, including author-defined overloads, on its original compile path.
+    static func compatibilityRetry(_ source: String, diagnostics: String) -> String? {
+        let version = "#version 330\n"
+        guard source.hasPrefix(version) else { return nil }
+        let scalar = diagnostics.contains("'scalar swizzle'")
+        let mixed = diagnostics.contains("'mix' : no matching overloaded function")
+        guard scalar || mixed else { return nil }
+        var extra = ""
+        if scalar {
+            extra += "#extension GL_ARB_shading_language_420pack : require\n"
+        }
+        if mixed {
+            for width in 2...4 {
+                let v = "vec\(width)"
+                extra += "\(v) mix(float a, \(v) b, float t) { return mix(\(v)(a), b, t); }\n"
+                extra += "\(v) mix(\(v) a, float b, float t) { return mix(a, \(v)(b), t); }\n"
+            }
+        }
+        return version + extra + source.dropFirst(version.count)
+    }
+
     private struct FragmentInputDeclaration: Equatable {
         let typeName: String
         let name: String
@@ -2635,7 +2657,9 @@ public enum WPEShaderPreprocessor {
         var searchStart = includes.startIndex
         while let includeRange = includes.range(of: "#include", range: searchStart..<includes.endIndex) {
             // Find end-of-line and the quoted filename.
-            let lineEnd = includes.range(of: "\n", range: includeRange.upperBound..<includes.endIndex)?.lowerBound
+            // Swift treats CRLF as one Character. Searching for a bare LF
+            // could consume the rest of a Windows-authored include file.
+            let lineEnd = includes[includeRange.upperBound...].firstIndex(where: \.isNewline)
                 ?? includes.endIndex
             guard let openQuote = includes.range(of: "\"", range: includeRange.upperBound..<lineEnd) else {
                 searchStart = lineEnd

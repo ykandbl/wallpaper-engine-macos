@@ -613,6 +613,22 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         XCTAssertTrue(rig.skinAlpha.isEmpty)
     }
 
+    func testAdditiveAnimationWithoutScriptUsesBindPoseAndRespectsVisibility() throws {
+        let mesh = try WEPuppetStaticMeshParser.parse(twoClips(padding: 31, secondID: 201))
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [
+            .init(animation: .int(7)),
+            .init(animation: .int(201), visible: .object(["user": .string("show"), "value": .bool(true)]),
+                  blend: .double(0.5), additive: true)
+        ])
+        XCTAssertFalse(rig.acceptsScriptAngles)
+        XCTAssertEqual(rig.advance(deltaTime: 0.25)[0].x, 1.5, accuracy: 0.0001)
+        XCTAssertEqual(rig.advance(deltaTime: 0, overrides: ["show": .bool(false)])[0].x,
+                       1, accuracy: 0.0001)
+        XCTAssertThrowsError(try WEPuppetAnimator(mesh: mesh, layers: [
+            .init(animation: .int(7), additive: true, blendIn: true)
+        ])) { XCTAssertEqual($0 as? WEPuppetAnimationRuntimeError, .unsupportedLayerFeatures) }
+    }
+
     func testAdditiveBlendLayersDoNotDiluteMainTrack() throws {
         let mesh = try WEPuppetStaticMeshParser.parse(twoClips(padding: 31, secondID: 201))
         let rig = try WEPuppetAnimator(mesh: mesh, layers: [

@@ -283,20 +283,17 @@ enum WEPassthroughLayerRenderPolicy {
         isPassthroughLayer && !copyBackground ? 1 : nil
     }
 
-    /// The engine's `composelayer_clearalpha` material disables blending so
-    /// transparent pixels retain the sampled framebuffer RGB for subsequent
-    /// effects while their alpha is cleared. In this renderer `.disabled`
-    /// means a direct ONE/ZERO overwrite. Keep that override local to the
-    /// clear-alpha passthrough path; ordinary `normal`/`translucent` materials
-    /// retain their authored blend contract.
+    /// Keep straight RGBA for ordinary effects and passthrough copies.
+    /// A multipart translucent puppet first assembles its overlapping pieces
+    /// with source-over. That offscreen result is already premultiplied.
     static func materialBlendModeOverride(
         isPassthroughLayer: Bool,
         copyBackground: Bool,
-        hasEffectLayer: Bool = false
+        hasEffectLayer: Bool = false,
+        layeredPuppet: Bool = false
     ) -> WEBlendMode? {
-        hasEffectLayer || (isPassthroughLayer && !copyBackground)
-            ? .disabled
-            : nil
+        if layeredPuppet && !isPassthroughLayer { return nil }
+        return hasEffectLayer || (isPassthroughLayer && !copyBackground) ? .disabled : nil
     }
 
     /// Linux Wallpaper Engine uses the model's `passthrough` field. The exact
@@ -336,17 +333,17 @@ enum WEPassthroughLayerRenderPolicy {
         isPassthroughLayer
     }
 
-    /// Effect passes overwrite their offscreen target and therefore preserve
-    /// straight RGB/alpha. Restore the image material's authored blend only
-    /// when the completed effect layer is composited into the scene.
+    /// Do not apply source alpha twice when the base pass already blended
+    /// overlapping pieces onto the transparent offscreen target.
     static func effectLayerCompositeMode(
-        blendMode: WEBlendMode
+        blendMode: WEBlendMode,
+        offscreenBlend: WEBlendMode? = nil
     ) -> WEEffectLayerCompositeMode {
         switch blendMode {
         case .normal, .disabled:
             return .overwrite
         case .translucent:
-            return .straightAlphaOver
+            return offscreenBlend == .translucent ? .premultipliedOver : .straightAlphaOver
         case .additive:
             return .straightAlphaAdditive
         }

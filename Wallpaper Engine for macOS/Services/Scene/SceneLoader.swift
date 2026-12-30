@@ -390,12 +390,6 @@ public final class SceneLoader {
         } else {
             materialComboOverrides = [:]
         }
-        let materialBlendModeOverride = WEPassthroughLayerRenderPolicy.materialBlendModeOverride(
-            isPassthroughLayer: isPassthroughLayer,
-            copyBackground: copyBackground,
-            hasEffectLayer: hasEffectLayer
-        )
-
         guard !material.passes.isEmpty else {
             throw SceneRendererError.sceneParseError("material has no passes: \(model.material)")
         }
@@ -506,6 +500,18 @@ public final class SceneLoader {
 
         // 3. Compute model matrix
         let modelMatrix = resolvedModelMatrix ?? Self.computeModelMatrix(obj: obj)
+
+        // A transparent texel from one cutout must not erase an earlier
+        // part of the same puppet before the effect chain samples the image.
+        let materialBlendModeOverride = WEPassthroughLayerRenderPolicy.materialBlendModeOverride(
+            isPassthroughLayer: isPassthroughLayer,
+            copyBackground: copyBackground,
+            hasEffectLayer: hasEffectLayer,
+            layeredPuppet: material.passes.count == 1
+                && WEBlendMode(from: material.passes[0].blending) == .translucent
+                && (puppetMesh?.indexRanges.count ?? 0) > 1
+                && puppetMesh?.clippingMasks.isEmpty == true
+        )
 
         // 4. Try M2 material pass loading
         var materialPasses: [WELoadedMaterialPass] = []
