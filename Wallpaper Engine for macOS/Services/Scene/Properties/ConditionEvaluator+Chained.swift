@@ -12,11 +12,11 @@ public enum ChainedConditionEvaluator {
     public static func conditionDependencyKeys(
         in properties: [WEPropertyDescriptor]
     ) -> Set<String> {
-        Set(properties.compactMap { property in
-            guard let parsed = ConditionEvaluator.parse(property.condition)
-            else { return nil }
-            return dependencyKey(in: parsed)
-        })
+        properties.reduce(into: []) { keys, property in
+            if let rule = ConditionEvaluator.parse(property.condition) {
+                keys.formUnion(rule.dependencies)
+            }
+        }
     }
 
     /// Filters a complete property list while sharing an O(1) descriptor
@@ -66,8 +66,12 @@ public enum ChainedConditionEvaluator {
             return true
         }
 
-        if case .constant(let value) = parsed {
-            return value
+        // A compound expression can reference a value from another tab.
+        // A hidden tab is not a false value and must not veto its siblings.
+        switch parsed {
+        case .all, .any, .constant, .comparison:
+            return ConditionEvaluator.evaluateParsed(parsed, values: values)
+        default: break
         }
 
         // Cycle detection: if we have already visited this prop in the
@@ -107,7 +111,7 @@ public enum ChainedConditionEvaluator {
             return key
         case .equals(let key, _), .notEquals(let key, _):
             return key
-        case .constant:
+        case .constant, .all, .any, .comparison:
             return nil
         }
     }

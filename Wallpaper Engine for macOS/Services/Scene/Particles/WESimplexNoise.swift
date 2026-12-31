@@ -110,6 +110,16 @@ public enum WESimplexNoise {
         return 32.0 * (n0 + n1 + n2 + n3)
     }
 
+    /// XY curl of a scalar stream function. The third coordinate animates
+    /// the field. Planar systems need four scalar samples, not a 3D curl.
+    static func planarCurl(_ p: SIMD3<Float>) -> SIMD3<Float> {
+        let h: Float = 1.0 / 64
+        let dx = noise3D(p.x + h, p.y, p.z) - noise3D(p.x - h, p.y, p.z)
+        let dy = noise3D(p.x, p.y + h, p.z) - noise3D(p.x, p.y - h, p.z)
+        // The caller normalizes the direction, so the common 2h cancels.
+        return SIMD3(dy, -dx, 0)
+    }
+
     /// 3D curl noise — divergence-free vector field for organic motion.
     /// Mirrors Almamu/linux-wallpaperengine/src/WallpaperEngine/Render/Utils/NoiseUtils.h curlNoise().
     /// Uses Perlin noise (not simplex) with epsilon=1e-4, matching ref exactly.

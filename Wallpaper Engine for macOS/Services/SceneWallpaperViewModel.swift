@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import CryptoKit
 import Metal
 import Combine
 import AppKit
@@ -59,6 +60,14 @@ private actor SceneLoadingWorker {
             Task.isCancelled
         })
         try Task.checkCancellation()
+        if scene.usesScriptModels {
+            let identity = wallpaperURL.standardizedFileURL.path
+            let key = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
+            let storage = WallpaperLibrary.directoryURL.deletingLastPathComponent()
+                .appendingPathComponent("SceneState", isDirectory: true)
+                .appendingPathComponent(key + ".json")
+            scene.scriptEngine?.configureLocalStorage(at: storage)
+        }
         return SceneLoadTransfer(scene: scene)
     }
 }

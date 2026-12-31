@@ -15,30 +15,101 @@ import UniformTypeIdentifiers
 struct WallpaperPropertiesPanel: View {
     @ObservedObject var viewModel: WallpaperPropertiesViewModel
 
+    @State private var section: String?
+    @State private var search = ""
+    @State private var searching = false
+
+    private var groups: [WEPropertyDescriptor] {
+        viewModel.visibleProperties.filter { $0.type == .group }
+    }
+
+    private var currentSection: String? {
+        if let section, section.isEmpty || groups.contains(where: { $0.id == section }) { return section }
+        // Large projects often start with credits and help. Open the first
+        // adjustable section without discarding that preamble or its controls.
+        return groups.count >= 3 ? groups.first?.id : nil
+    }
+
+    private var rows: [WEPropertyDescriptor] {
+        let visible = viewModel.visibleProperties
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty {
+            return visible.filter { item in
+                item.type != .group && (item.text.localizedCaseInsensitiveContains(query)
+                    || item.comboOptions?.contains { $0.label.localizedCaseInsensitiveContains(query) } == true)
+            }
+        }
+        guard let currentSection, !currentSection.isEmpty,
+              let start = visible.firstIndex(where: { $0.id == currentSection }) else { return visible }
+        return Array(visible.dropFirst(start + 1).prefix { $0.type != .group })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !viewModel.hasProperties {
                 emptyState
             } else {
-                PropertyTableView(viewModel: viewModel) { prop in
+                if !groups.isEmpty || viewModel.properties.count > 15 {
+                    HStack(spacing: 8) {
+                        if searching {
+                            TextField("Search…", text: $search)
+                                .textFieldStyle(.roundedBorder)
+                                .onExitCommand { searching = false; search = "" }
+                        } else if !groups.isEmpty {
+                            Picker("General", selection: Binding(
+                                get: { currentSection ?? "" }, set: { section = $0 }
+                            )) {
+                                Text("All").tag("")
+                                Divider()
+                                ForEach(groups) { Text(verbatim: $0.text).tag($0.id) }
+                            }
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                        } else { Spacer() }
+                        Button {
+                            searching.toggle()
+                            search = ""
+                        } label: {
+                            Image(systemName: searching ? "xmark.circle.fill" : "magnifyingglass")
+                                .frame(width: 22, height: 22)
+                        }
+                        .buttonStyle(.borderless)
+                        .help(searching ? Text("Clear Search") : Text("Search"))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 7)
+                    Divider()
+                }
+
+                PropertyTableView(viewModel: viewModel, rows: rows) { prop in
                     AnyView(
                         propertyControl(for: prop)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     )
                 }
+                .id(currentSection)
+                .padding(.horizontal, 6)
+                .overlay {
+                    if rows.isEmpty && !search.isEmpty {
+                        Button("Clear Search") { search = "" }.buttonStyle(.link)
+                    }
+                }
 
                 Divider()
-
                 HStack {
                     Spacer()
-                    Button("恢复默认值") {
-                        viewModel.resetToDefaults()
-                    }
-                    .padding(8)
+                    Button("恢复默认值") { viewModel.resetToDefaults() }
+                        .controlSize(.small)
                 }
+                .padding(8)
             }
         }
         .frame(minWidth: 280, minHeight: 200)
+        .onChange(of: viewModel.properties) { _ in
+            section = nil
+            search = ""
+            searching = false
+        }
     }
 
     // MARK: - Empty State
@@ -232,10 +303,11 @@ struct WallpaperPropertiesPanel: View {
 /// Repeated lightweight rows are native, not rebuilt as hosting trees.
 private struct PropertyTableView: NSViewRepresentable {
     @ObservedObject var viewModel: WallpaperPropertiesViewModel
+    let rows: [WEPropertyDescriptor]
     let rowBuilder: (WEPropertyDescriptor) -> AnyView
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(viewModel: viewModel, rowBuilder: rowBuilder)
+        Coordinator(viewModel: viewModel, rows: rows, rowBuilder: rowBuilder)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -250,7 +322,7 @@ private struct PropertyTableView: NSViewRepresentable {
         tableView.usesAutomaticRowHeights = false
         tableView.headerView = nil
         tableView.backgroundColor = .clear
-        tableView.intercellSpacing = NSSize(width: 0, height: 6)
+        tableView.intercellSpacing = NSSize(width: 0, height: 3)
         tableView.usesAlternatingRowBackgroundColors = false
         tableView.selectionHighlightStyle = .none
         tableView.focusRingType = .none
@@ -272,7 +344,7 @@ private struct PropertyTableView: NSViewRepresentable {
         let coordinator = context.coordinator
         let modelChanged = coordinator.viewModel !== viewModel
         let visiblePropertiesChanged =
-            coordinator.visibleProperties != viewModel.visibleProperties
+            coordinator.visibleProperties != rows
         coordinator.viewModel = viewModel
         coordinator.rowBuilder = rowBuilder
 
@@ -282,7 +354,7 @@ private struct PropertyTableView: NSViewRepresentable {
         // The hosted rows observe the model directly, so a reload is only
         // necessary when the model identity or row structure changes.
         if modelChanged || visiblePropertiesChanged {
-            coordinator.visibleProperties = viewModel.visibleProperties
+            coordinator.visibleProperties = rows
             tableView.reloadData()
         } else {
             let rows = tableView.rows(in: tableView.visibleRect)
@@ -302,11 +374,12 @@ private struct PropertyTableView: NSViewRepresentable {
 
         init(
             viewModel: WallpaperPropertiesViewModel,
+            rows: [WEPropertyDescriptor],
             rowBuilder: @escaping (WEPropertyDescriptor) -> AnyView
         ) {
             self.viewModel = viewModel
             self.rowBuilder = rowBuilder
-            self.visibleProperties = viewModel.visibleProperties
+            self.visibleProperties = rows
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int {
@@ -369,19 +442,33 @@ private struct PropertyTableView: NSViewRepresentable {
             (rowView.view(atColumn: 0) as? PropertyControlCell)?.refresh()
         }
 
+        func tableViewColumnDidResize(_ notification: Notification) {
+            guard let tableView, tableView.numberOfRows > 0 else { return }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<tableView.numberOfRows))
+            }
+        }
+
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard visibleProperties.indices.contains(row) else {
                 return 42
             }
-            switch visibleProperties[row].type {
-            case .group:
-                return 34
-            case .text:
-                return 72
-            case .slider, .combo, .textinput, .scenetexture, .usershortcut:
-                return 52
-            case .color, .bool:
-                return 38
+            let property = visibleProperties[row]
+            let width = max(120, (tableView.tableColumns.first?.width ?? 260) - 16)
+            let reserved: CGFloat = property.type == .bool ? 32 : (property.type == .color ? 52 : 0)
+            let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+            let height = ceil((property.text as NSString).boundingRect(
+                with: NSSize(width: width - reserved, height: 1600),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: font]
+            ).height)
+            switch property.type {
+            case .group: return max(34, height + 14)
+            case .text: return max(26, height + 10)
+            case .slider, .combo: return max(51, height + 35)
+            case .textinput, .scenetexture, .usershortcut: return max(55, height + 34)
+            case .color, .bool: return max(32, height + 10)
             }
         }
     }
@@ -412,24 +499,26 @@ private final class PropertyControlCell: NSTableCellView {
     private let caption = NSTextField(labelWithString: "")
     private var slider: PropertySlider?
     private var readout: NSTextField?
-    private var toggle: NSButton?
+    private var toggle: NSSwitch?
     private var choices: NSPopUpButton?
     private var well: NSColorWell?
     private var lastValue: WEPropertyValue?
 
     init(type: WEPropertyType) {
         super.init(frame: .zero)
-        caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        caption.textColor = .secondaryLabelColor
-        caption.lineBreakMode = .byTruncatingTail
+        caption.font = .systemFont(ofSize: NSFont.systemFontSize)
+        caption.textColor = .labelColor
+        caption.maximumNumberOfLines = 0
+        caption.lineBreakMode = .byWordWrapping
+        caption.cell?.wraps = true
         addSubview(caption)
         switch type {
         case .bool:
-            let b = NSButton(checkboxWithTitle: "", target: self, action: #selector(change))
-            b.font = caption.font
-            b.lineBreakMode = .byTruncatingTail
+            let b = NSSwitch()
+            b.controlSize = .small
+            b.target = self
+            b.action = #selector(change)
             toggle = b
-            caption.isHidden = true
             addSubview(b)
         case .slider:
             let s = PropertySlider()
@@ -456,12 +545,15 @@ private final class PropertyControlCell: NSTableCellView {
             well = w
             addSubview(w)
         case .text:
-            caption.maximumNumberOfLines = 4
-            caption.lineBreakMode = .byWordWrapping
-            caption.cell?.wraps = true
+            caption.textColor = .secondaryLabelColor
+            caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            caption.isSelectable = true
         case .group:
             caption.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-            caption.textColor = .labelColor
+            caption.textColor = .controlAccentColor
+            wantsLayer = true
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.08).cgColor
+            layer?.cornerRadius = 6
         default: break
         }
     }
@@ -470,19 +562,21 @@ private final class PropertyControlCell: NSTableCellView {
 
     override func layout() {
         super.layout()
-        let w = max(0, bounds.width - 8)
+        let w = max(0, bounds.width - 12)
         let h = bounds.height
-        let twoLines = slider != nil || choices != nil
-        let tall = item?.type == .text
-        let labelY = twoLines ? (isFlipped ? 1 : h - 19) : (tall ? 2 : (h - 18) / 2)
-        caption.frame = NSRect(x: 2, y: labelY, width: max(0, w - (well == nil ? 0 : 48)),
-                               height: tall ? max(0, h - 4) : 18)
-        toggle?.frame = NSRect(x: 2, y: (h - 22) / 2, width: w, height: 22)
-        well?.frame = NSRect(x: max(0, w - 40), y: (h - 24) / 2, width: 40, height: 24)
+        let stacked = slider != nil || choices != nil
+        let inset: CGFloat = toggle != nil ? 36 : (well != nil ? 48 : 0)
+        let labelWidth = max(0, w - inset)
+        let natural = caption.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: labelWidth, height: 1600)).height ?? 18
+        let labelHeight = stacked ? max(0, h - 32) : min(h, ceil(natural) + 1)
+        let labelY = stacked ? (isFlipped ? 3 : h - labelHeight - 3) : (h - labelHeight) / 2
+        caption.frame = NSRect(x: 6, y: labelY, width: labelWidth, height: labelHeight)
+        toggle?.frame = NSRect(x: w - 24, y: (h - 20) / 2, width: 30, height: 20)
+        well?.frame = NSRect(x: w - 34, y: (h - 24) / 2, width: 40, height: 24)
         let y = isFlipped ? h - 28 : 2
-        slider?.frame = NSRect(x: 2, y: y, width: max(0, w - 65), height: 24)
-        readout?.frame = NSRect(x: max(0, w - 60), y: y + 3, width: 60, height: 18)
-        choices?.frame = NSRect(x: 0, y: y, width: w, height: 26)
+        slider?.frame = NSRect(x: 6, y: y, width: max(0, w - 65), height: 24)
+        readout?.frame = NSRect(x: max(0, w - 54), y: y + 3, width: 60, height: 18)
+        choices?.frame = NSRect(x: 4, y: y, width: w + 4, height: 26)
     }
 
     override func prepareForReuse() {
@@ -500,7 +594,7 @@ private final class PropertyControlCell: NSTableCellView {
         lastValue = nil
         caption.stringValue = property.text
         toolTip = property.text
-        toggle?.title = property.text
+        toggle?.setAccessibilityLabel(property.text)
         slider?.minValue = property.sliderMin ?? 0
         slider?.maxValue = max(property.sliderMin ?? 0, property.sliderMax ?? 1)
         slider?.setAccessibilityLabel(property.text)

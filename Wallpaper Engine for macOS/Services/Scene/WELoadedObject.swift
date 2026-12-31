@@ -88,6 +88,21 @@ public final class WELoadedObject {
     public let baseOrigin: SIMD3<Float>
     public let baseScale: SIMD3<Float>
     public let baseAngles: SIMD3<Float>
+    // Script geometry is non-indexed. Each in-flight frame owns its upload.
+    var scriptMeshStride = 0
+    private var meshUploads = [MTLBuffer?](repeating: nil, count: 3)
+
+    func uploadModel(_ script: ScriptEngine, frame: Int) -> (buffer: MTLBuffer, count: Int)? {
+        script.withModelVertices(id: id, stride: scriptMeshStride) { bytes in
+            if (meshUploads[frame]?.length ?? 0) < bytes.count {
+                meshUploads[frame] = staticVertexBuffer.device.makeBuffer(length: bytes.count, options: .storageModeShared)
+            }
+            guard let buffer = meshUploads[frame], let src = bytes.baseAddress else { return nil }
+            buffer.contents().copyMemory(from: src, byteCount: bytes.count)
+            return (buffer, bytes.count / (scriptMeshStride * MemoryLayout<Float>.stride))
+        }
+    }
+
     /// Static vertex buffer (a textured quad or parsed Puppet bind pose).
     private let staticVertexBuffer: MTLBuffer
     /// Triple-buffered copies used only by CPU-skinned Puppet geometry.
@@ -493,6 +508,7 @@ public final class WELoadedObject {
 public struct WELoadedMaterialPass {
     // Only set by the loader for a verified static, one-to-one albedo sampler.
     var sparseSupport: WETexturePixelBounds? = nil
+    var contentRect: WEImageContentRect? = nil
     public let pipelineState: MTLRenderPipelineState
     public let spriteTimeline: WESpriteTimeline?
     public let vertexLayout: WEUniformBufferLayout?
@@ -586,6 +602,10 @@ public struct WELoadedEffect {
     /// through the per-effect `fboMap` dictionary.
     public let fbos: [WELoadedEffectFbo]
     public let supportsSignedFeedback: Bool
+    let supportsRetainedComposite: Bool
+    public let supportsScreenCache: Bool
+    public let supportsLocalBlur: Bool
+    let scriptName: String?
 
     public init(
         effectId: Int,
@@ -593,6 +613,10 @@ public struct WELoadedEffect {
         visible: Bool = true,
         fbos: [WELoadedEffectFbo] = [],
         supportsSignedFeedback: Bool = false,
+        supportsScreenCache: Bool = false,
+        supportsRetainedComposite: Bool = false,
+        supportsLocalBlur: Bool = false,
+        scriptName: String? = nil,
         visibleUserPropertyName: String? = nil,
         visibleUserPropertyCondition: WESceneSettingValue? = nil
     ) {
@@ -601,6 +625,10 @@ public struct WELoadedEffect {
         self.visible = visible
         self.fbos = fbos
         self.supportsSignedFeedback = supportsSignedFeedback
+        self.supportsRetainedComposite = supportsRetainedComposite
+        self.supportsScreenCache = supportsScreenCache
+        self.supportsLocalBlur = supportsLocalBlur
+        self.scriptName = scriptName
         self.visibleUserPropertyName = visibleUserPropertyName
         self.visibleUserPropertyCondition = visibleUserPropertyCondition
     }

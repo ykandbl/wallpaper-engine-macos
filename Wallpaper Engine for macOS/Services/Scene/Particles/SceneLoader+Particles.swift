@@ -85,6 +85,7 @@ extension SceneLoader {
             do {
                 let (system, particleDoc) = try loadSingleParticleSystem(
                     obj: obj,
+                    rootLayerID: obj.id,
                     resolver: resolver,
                     device: device,
                     projection: projection,
@@ -115,6 +116,7 @@ extension SceneLoader {
                 if let children = particleDoc.children, !children.isEmpty {
                     loadParticleChildren(
                         parentObj: obj,
+                        rootLayerID: obj.id,
                         parentDoc: particleDoc,
                         parentIndex: parentIndexInSystems,
                         parentStartTime: system.starttime,
@@ -224,6 +226,7 @@ extension SceneLoader {
 
     private func loadSingleParticleSystem(
         obj: WESceneObject,
+        rootLayerID: Int,
         resolver: AssetResolver,
         device: MTLDevice,
         projection: WEOrthoProjection,
@@ -406,7 +409,11 @@ extension SceneLoader {
         // 8. Parse emitters, initializers, operators
         let emitters = WEParticleEmitterParser.parse(particleDoc.emitters)
         let (initializers, _) = WEParticleInitializerParser.parse(particleDoc.initializers)
-        let operators = WEParticleOperatorParser.parse(particleDoc.operators)
+        let operators = WEParticleOperatorParser.parse(particleDoc.operators) {
+            // Nested systems have synthetic IDs. Report the editable scene
+            // layer once, even if several of its children skip an operator.
+            diagnostics.record(.particleOperator, object: rootLayerID)
+        }
 
         // 9. Convert origin to particle world space
         let worldOrigin = Self.convertToParticleWorldSpace(origin: obj.origin, projection: projection)
@@ -506,6 +513,7 @@ extension SceneLoader {
     ///  1.2, 8.1, 8.3 (particle-eventfollow-children)._
     private func loadParticleChildren(
         parentObj: WESceneObject,
+        rootLayerID: Int,
         parentDoc: WEParticleDocument,
         parentIndex: Int,
         parentStartTime: Float = 0,
@@ -616,6 +624,7 @@ extension SceneLoader {
             do {
                 let (childSystem, childDoc) = try loadSingleParticleSystem(
                     obj: childObj,
+                    rootLayerID: rootLayerID,
                     resolver: resolver,
                     device: device,
                     projection: projection,
@@ -643,6 +652,7 @@ extension SceneLoader {
                 if let grandChildren = childDoc.children, !grandChildren.isEmpty {
                     loadParticleChildren(
                         parentObj: childObj,
+                        rootLayerID: rootLayerID,
                         parentDoc: childDoc,
                         parentIndex: childIndexInSystems,
                         parentStartTime: childSystem.starttime,

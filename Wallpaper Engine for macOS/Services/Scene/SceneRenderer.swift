@@ -173,6 +173,8 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
 
     /// Sets the loaded scene for rendering.
     public func setScene(_ scene: WELoadedScene?) {
+        layerOutputs.removeAll()
+        initializedScreenTargets.removeAllObjects()
         if scene == nil {
             stopSystemWindowTransitionRendering(resumeDefaultLoop: false)
         }
@@ -269,6 +271,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         activeCursorObjectIDs.removeAll(keepingCapacity: false)
         hoveredCursorObjectIDs.removeAll(keepingCapacity: false)
         pendingRigPointer = nil
+        queuedModelInput.removeAll(keepingCapacity: true)
         didLogScriptTickDiag = false
         // Rebase the monotonic frame clock. The first frame of a new scene
         // establishes a timestamp instead of inheriting time from the previous
@@ -527,6 +530,10 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     /// Scene-load topology plan for lossless direct material writes. Keeping
     /// only planned ids makes the frame hot path a single set lookup.
     private var directMaterialObjectIDs: Set<Int> = []
+    // Logical composite outputs are valid for one frame. Dedicated ping-pong
+    // surfaces keep the producer alive until every later consumer is encoded.
+    private var layerOutputs: [String: MTLTexture] = [:]
+    private let initializedScreenTargets = NSHashTable<AnyObject>.weakObjects()
 
     private func rebuildDirectMaterialScenePlan(reason: String) {
         guard let scene = loadedScene else {
@@ -860,6 +867,21 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     // Rig controllers can poll input in update() without registering a hit
     // handler. Coalesce movement so a fast mouse cannot flood the script VM.
     private var pendingRigPointer: (position: SIMD3<Float>, down: Bool?)?
+    private var queuedModelInput: [(position: SIMD3<Float>, down: Bool?)] = []
+
+    // Model controllers poll the button once per frame. Coalesce motion,
+    // but keep both edges of clicks shorter than one frame.
+    private func storePointer(_ position: SIMD3<Float>, down: Bool?) {
+        guard scene?.usesScriptModels == true else {
+            pendingRigPointer = (position, down ?? pendingRigPointer?.down)
+            return
+        }
+        if let last = queuedModelInput.last, last.down == nil {
+            queuedModelInput.removeLast()
+        }
+        if queuedModelInput.count >= 16 { queuedModelInput.removeFirst() }
+        queuedModelInput.append((position, down))
+    }
     private var activeCursorObjectIDs: [Int] = []
     private var hoveredCursorObjectIDs: Set<Int> = []
 
@@ -1129,8 +1151,8 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
               ) else {
             return
         }
-        if scene.hasScriptedBones {
-            pendingRigPointer = (worldPosition, true)
+        if scene.tracksScriptPointer {
+            storePointer(worldPosition, down: true)
         }
         let hits = cursorHitObjects(
             worldPosition: worldPosition,
@@ -1154,8 +1176,8 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
               ) else {
             return
         }
-        if scene.hasScriptedBones {
-            pendingRigPointer = (worldPosition, pendingRigPointer?.down)
+        if scene.tracksScriptPointer {
+            storePointer(worldPosition, down: nil)
         }
         if !activeCursorObjectIDs.isEmpty {
             dispatchCursorEvent(
@@ -1192,15 +1214,15 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 screenPoint: screenPoint,
                 scene: scene
               ) else {
-            if scene?.hasScriptedBones == true {
+            if scene?.tracksScriptPointer == true {
                 // End drags even when the mouse is released on another display.
-                pendingRigPointer = (SIMD3(-1, -1, 0), false)
+                storePointer(SIMD3(-1, -1, 0), down: false)
             }
             activeCursorObjectIDs.removeAll(keepingCapacity: false)
             return
         }
-        if scene.hasScriptedBones {
-            pendingRigPointer = (worldPosition, false)
+        if scene.tracksScriptPointer {
+            storePointer(worldPosition, down: false)
         }
         let releasedOver = Set(cursorHitObjects(
             worldPosition: worldPosition,
@@ -1243,6 +1265,11 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         let normalizedY = mouseTracker.uvStart.y
             + displayY * (mouseTracker.uvEnd.y - mouseTracker.uvStart.y)
         let zoom = max(scene.runtimeCameraZoom, 0.001)
+        // A perspective stage has a centered origin, unlike the image canvas.
+        if scene.perspective != nil {
+            return SIMD3<Float>((normalizedX - 0.5) * Float(scene.projection.width) / zoom,
+                                (normalizedY - 0.5) * Float(scene.projection.height) / zoom, 0)
+        }
         let center = scene.runtimeCameraCenter ?? SIMD2<Float>(
             Float(scene.projection.width) / 2,
             Float(scene.projection.height) / 2
@@ -1350,6 +1377,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         self.commandQueue = queue
         let sharedPipelines = try Self.sharedPipelines(for: device)
         self.blitPipeline = sharedPipelines.blit
+        self.additiveBlitPipeline = sharedPipelines.additiveBlit
         self.pingPongCopyPipeline = sharedPipelines.pingPongCopy
         self.presentPipeline = sharedPipelines.present
         self.objectQuadCompositePipeline = sharedPipelines.objectQuadComposite
@@ -1475,6 +1503,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         if let frameAudioSpectrum {
             scene.scriptEngine?.setAudioSpectrum(frameAudioSpectrum)
         }
+        if !queuedModelInput.isEmpty { pendingRigPointer = queuedModelInput.removeFirst() }
         if let pointer = pendingRigPointer {
             pendingRigPointer = nil
             scene.scriptEngine?.setCursorState(worldPosition: pointer.position, leftDown: pointer.down)
@@ -1490,6 +1519,20 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         )
         if !scriptActions.isEmpty {
             handleScriptHostActions(scriptActions)
+        }
+        if let engine = scene.scriptEngine {
+            if scene.usesScriptModels { engine.saveLocalStorageIfNeeded() }
+            for (id, effect, pass, key, value) in engine.drainPassWrites() {
+                scene.writePassConstant(objectID: id, effect: effect, pass: pass, key: key, value: value)
+            }
+            for (id, index, key, value) in engine.drainEffectWrites() {
+                guard scene.objects.contains(where: { $0.id == id && $0.effects.indices.contains(index) }) else { continue }
+                if let key {
+                    scene.scriptEffectWrites[id, default: [:]][index, default: [:]][key] = .double(value)
+                } else {
+                    scene.scriptEffectVisibility[id, default: [:]][index] = value != 0
+                }
+            }
         }
         if scene.structuralGeneration != observedSceneStructuralGeneration {
             observedSceneStructuralGeneration = scene.structuralGeneration
@@ -1684,10 +1727,46 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         }
         var didBlitRefractSnapshot = false
 
+        layerOutputs.removeAll(keepingCapacity: true)
+        if !scene.compositeSources.isEmpty {
+            for layer in scene.objects where scene.compositeSources.contains(layer.id)
+                && layer.effectiveVisibility.isPermanentlyHidden && layer.hasEffectLayer
+                && layer.usesMaterialPasses && !layer.isPassthroughLayer
+                && layer.effects.first?.supportsRetainedComposite == true {
+                let key = "_rt_imageLayerComposite_\(layer.id)_a"
+                renderM2Object(layer, context: context, cmd: cmd,
+                               drawableWidth: fboWidth, drawableHeight: fboHeight,
+                               fullFrameBuffer: fullFrameBuffer, uniformPendingClearSource: nil,
+                               capturePlane: { self.layerOutputs[key] = $0 })
+                if layerOutputs[key] == nil { scene.diagnostics.record(.effect, object: layer.id) }
+            }
+        }
+        if let world = scene.perspective {
+            // Draw world-space image filters in their own local texture first.
+            // They enter the depth pass exactly once, beneath screen-space filters.
+            var planes: [Int: MTLTexture] = [:]
+            for layer in scene.objects where world.worldImages.contains(layer.id)
+                && layer.usesMaterialPasses && layer.hasEffectLayer && !layer.isPassthroughLayer
+                && scene.runtimeVisibility(objectId: layer.id, fallback: layer.effectiveVisibility.resolve(overrides: userPropertyOverrides)) {
+                renderM2Object(layer, context: context, cmd: cmd,
+                               drawableWidth: fboWidth, drawableHeight: fboHeight,
+                               fullFrameBuffer: fullFrameBuffer, uniformPendingClearSource: nil,
+                               capturePlane: { planes[layer.id] = $0 })
+            }
+            if world.draw(scene, cmd, fullFrameBuffer, fullFrameClearColor,
+                          overrides: userPropertyOverrides, filteredPlanes: planes) {
+                fullFrameClearPending = false
+            } else {
+                scene.diagnostics.record(.gpuCommand)
+            }
+        }
+        composedImageIndices.removeAll(keepingCapacity: true)
         // 5. Render each visible object using unified render order
         for item in scene.renderOrder {
             switch item {
             case .image(let idx):
+                if composedImageIndices.contains(idx) { continue }
+                if scene.perspective?.worldImages.contains(scene.objects[idx].id) == true { continue }
                 let obj = scene.objects[idx]
                 if let isoId = SceneRenderer.chainIsolationOverrideId, obj.id != isoId {
                     continue
@@ -1846,7 +1925,8 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                     renderM2Object(obj, context: context, cmd: cmd,
                                    drawableWidth: fboWidth, drawableHeight: fboHeight,
                                    fullFrameBuffer: fullFrameBuffer,
-                                   uniformPendingClearSource: uniformPendingClearSource)
+                                   uniformPendingClearSource: uniformPendingClearSource,
+                                   groupDelta: dt)
                 } else if WEPassthroughLayerRenderPolicy.allowsM1Rendering(
                     isPassthroughLayer: obj.isPassthroughLayer
                 ) {
@@ -1947,6 +2027,11 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         // Empty scenes still present the configured clear color.
         ensureFullFrameInitialized(cmd: cmd, target: fullFrameBuffer)
 
+        if let world = scene.perspective,
+           !world.compositeGlow(cmd: cmd, target: fullFrameBuffer, pool: fboProvider, overrides: userPropertyOverrides) {
+            scene.diagnostics.record(.effect)
+        }
+
         // 6. Present the completed single-sample scene texture with aspect-fill
         // (cover) scaling. Applying MSAA here cannot anti-alias scene content:
         // all geometry, effects, and particles have already been flattened into
@@ -2044,6 +2129,45 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
 
     // MARK: - M2 Rendering (Material Passes + Effects)
 
+    // Child images of a transparent composition are inputs to its effects,
+    // not additional foreground layers. Consume them only after acquiring a
+    // valid local target; otherwise preserve the ordinary scene draw path.
+    private var composedImageIndices = Set<Int>()
+
+    private func drawCompositionChildren(
+        _ indices: [Int], of parent: WELoadedObject, scene: WELoadedScene,
+        context: WERenderContext, delta: Float, cmd: MTLCommandBuffer,
+        target: MTLTexture, sceneTarget: MTLTexture
+    ) -> Bool {
+        ensureFullFrameInitialized(cmd: cmd, target: sceneTarget)
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        pass.colorAttachments[0].storeAction = .store
+        guard let clear = cmd.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        clear.endEncoding()
+        var local = context
+        local.viewProjectionMatrix = WERenderContext.makePerObjectViewProjection(
+            objectWidth: parent.objectSize.x, objectHeight: parent.objectSize.y
+        ) * context.modelMatrix.inverse
+        for idx in indices {
+            composedImageIndices.insert(idx)
+            let child = scene.objects[idx]
+            guard scene.runtimeVisibility(
+                objectId: child.id, fallback: child.effectiveVisibility.resolve(overrides: userPropertyOverrides)
+            ) else { continue }
+            child.advancePuppetAnimation(deltaTime: delta, overrides: userPropertyOverrides, frameIndex: ringBufferIndex)
+            local.setModelMatrix(parallaxModelMatrix(
+                for: child, base: scriptedModelMatrix(for: child, in: scene), scene: scene
+            ))
+            renderM2Object(child, context: local, cmd: cmd,
+                           drawableWidth: target.width, drawableHeight: target.height,
+                           fullFrameBuffer: target, uniformPendingClearSource: nil)
+        }
+        return true
+    }
+
     private func renderM2Object(
         _ obj: WELoadedObject,
         context: WERenderContext,
@@ -2051,7 +2175,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         drawableWidth: Int,
         drawableHeight: Int,
         fullFrameBuffer: MTLTexture,
-        uniformPendingClearSource: MTLTexture?
+        uniformPendingClearSource: MTLTexture?,
+        groupDelta: Float? = nil,
+        capturePlane: ((MTLTexture) -> Void)? = nil
     ) {
         // === EFFECT-PATH FBO RESOLUTION ===
         //
@@ -2103,11 +2229,16 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                     didLogVisibilityResolveEffect.insert(eff.effectId)
                 }
             }
-            guard resolvedEffectVisible && !eff.passes.isEmpty else { return nil }
+            if let requested = loadedScene?.scriptEffectVisibility[obj.id]?[idx] {
+                // A user-bound switch remains the master gate for a hover effect.
+                guard requested && (eff.visibleUserPropertyName == nil || resolvedEffectVisible) else { return nil }
+            } else if !resolvedEffectVisible { return nil }
+            guard !eff.passes.isEmpty else { return nil }
             return (origIdx: idx, effect: eff)
         }
         // === END scene-user-property-visible-binding-fix Phase 1 commit 2 ===
         let effectsEnabled = !visibleEffects.isEmpty && Self.effectsEnabledGlobally
+        if capturePlane != nil && (!effectsEnabled || !obj.hasEffectLayer || obj.scriptMeshStride != 0) { return }
 
         // A composition layer is a passthrough render target whose base
         // material copies the framebuffer. It is not independently visible
@@ -2121,8 +2252,20 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             hasVisibleEffects: effectsEnabled
         ) else { return }
 
-        let renderMaterialDirectlyToFullFrame = directMaterialObjectIDs.contains(obj.id)
+        let mesh = obj.scriptMeshStride == 0 ? nil : loadedScene?.scriptEngine.flatMap {
+            obj.uploadModel($0, frame: ringBufferIndex)
+        }
+        guard obj.scriptMeshStride == 0 || mesh != nil else { return }
+        let renderMaterialDirectlyToFullFrame = capturePlane == nil && (mesh != nil || directMaterialObjectIDs.contains(obj.id))
 
+        let children = groupDelta == nil ? nil : loadedScene?.compositionChildren[obj.id]
+        // A child effect can be the same size as the group. Reserve a
+        // dedicated pair for the parent so the child cannot overwrite it.
+        // A retained sheet can encode data at fixed texel coordinates for
+        // the next layer's vertex shader; only scale the displayed image.
+        let retainsSheet = capturePlane != nil && loadedScene?.compositeSources.contains(obj.id) == true
+        let targetScale: Float = retainsSheet ? 1 : resolutionScale
+        let reuseTargets = capturePlane == nil && usesReusableEffectTargets && children == nil
         // Resolve ping-pong textures.
         let pingA: MTLTexture
         let pingB: MTLTexture
@@ -2136,9 +2279,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             usingDedicatedEffectFBO = false
         } else if obj.hasEffectLayer {
             // Per-object ping-pong sized to object.size * resolutionScale.
-            let scaledObjW = max(1, Int(obj.objectSize.x * resolutionScale))
-            let scaledObjH = max(1, Int(obj.objectSize.y * resolutionScale))
-            let pong = usesReusableEffectTargets
+            let scaledObjW = max(1, Int(obj.objectSize.x * targetScale))
+            let scaledObjH = max(1, Int(obj.objectSize.y * targetScale))
+            let pong = reuseTargets
                 ? fboProvider.obtainReusablePingPong(
                     width: scaledObjW,
                     height: scaledObjH
@@ -2152,8 +2295,13 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 pingA = pong.a
                 pingB = pong.b
                 usingPerObjectFBO = true
-                usingDedicatedEffectFBO = !usesReusableEffectTargets
+                usingDedicatedEffectFBO = !reuseTargets && children == nil
             } else {
+                // Captured planes stay live until the depth pass. Never give them a shared target.
+                if capturePlane != nil {
+                    loadedScene?.diagnostics.record(.effect, object: obj.id)
+                    return
+                }
                 // Per-object allocation hit the FBO budget — fall back to shared.
                 guard let sharedA = fboProvider.getOrCreate(
                     name: "_rt_imageLayerComposite_shared_a",
@@ -2215,6 +2363,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         var materialSupport: WETexturePixelBounds?
         var compositeScissor: MTLScissorRect?
         let staticPrefixPlan = effectsEnabled && usingDedicatedEffectFBO
+            && loadedScene?.scriptPassWrites[obj.id] == nil
             ? staticEffectPrefixPlans[obj.id]
             : nil
         let staticPrefixKey: StaticEffectPrefixCacheKey? = staticPrefixPlan.map {
@@ -2379,6 +2528,14 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             }
         }
 
+        var hasGroupSource = false
+        if usingPerObjectFBO, let children, let groupDelta, let scene = loadedScene,
+           abs(context.modelMatrix.determinant) > 1e-8 {
+            hasGroupSource = drawCompositionChildren(
+                children, of: obj, scene: scene, context: context, delta: groupDelta,
+                cmd: cmd, target: pingA, sceneTarget: fullFrameBuffer
+            )
+        }
         // --- Material Passes → output to ping-pong A ---
         stageProfiler.beginStage(.materialPass)
         let puppetClippingTextures = renderPuppetClippingMasks(
@@ -2390,7 +2547,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             fullFrameBuffer: fullFrameBuffer
         )
         for (passIdx, matPass) in obj.materialPasses.enumerated() {
-            if reuseStaticPrefix { break }
+            if reuseStaticPrefix || hasGroupSource { break }
             let encoder: MTLRenderCommandEncoder
             if renderMaterialDirectlyToFullFrame {
                 guard let directEncoder = makeFullFrameRenderCommandEncoder(
@@ -2442,7 +2599,19 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             encoder.setCullMode(matPass.cullMode)
 
             // Bind vertex buffer at index 30 (avoids conflict with uniform buffers)
-            encoder.setVertexBuffer(obj.skinInput ?? obj.vertexBuffer, offset: 0, index: 30)
+            // A transform-free screen copy takes clip coordinates directly.
+            // A scene-sized quad here would stretch one central texel over the
+            // entire image, even though the subsequent filter renders correctly.
+            let screenCopy = obj.fullscreen && obj.isPassthroughLayer
+                && (loadedScene?.usesScriptModels == true || obj.effects.contains { $0.supportsLocalBlur }
+                    || (obj.effects.count == 1 && obj.effects[0].fbos.isEmpty
+                        && obj.effects[0].passes.count == 1 && obj.effects[0].passes[0].target?.isEmpty != false
+                        && obj.effects[0].passes[0].bind.isEmpty))
+                && matPass.shader == "passthrough"
+                && matPass.bindings.vertex.isEmpty && matPass.bindings.vertexUBO == nil
+                && matPass.runtimeRenderTargetSlots.values.contains("_rt_FullFrameBuffer")
+            let vertices = screenCopy ? effectQuadVertexBuffer : (mesh?.buffer ?? obj.skinInput ?? obj.vertexBuffer)
+            encoder.setVertexBuffer(vertices, offset: 0, index: 30)
             var palette: [String: [UInt8]] = [:]
             if let timeline = matPass.spriteTimeline {
                 let frame = timeline.key(at: sceneTime.time)
@@ -2528,10 +2697,17 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 standardOverrides: palette
             )
 
-            // Bind textures
-            for (i, tex) in matPass.textures.enumerated() {
-                if let tex = matPass.videoTexturesBySlot[i]?.currentTexture ?? tex {
-                    encoder.setFragmentTexture(tex, index: i)
+            // Metal may reorder or remove g_TextureN arguments. Source textures,
+            // videos and resolution uniforms stay indexed by the authored N.
+            let sampler = samplerPool.sampler(address: .repeat, filter: .linear)
+            for binding in matPass.bindings.fragmentTextures {
+                let slot = Self.plannedTextureSlot(binding) ?? binding.index
+                guard matPass.textures.indices.contains(slot),
+                      let texture = matPass.videoTexturesBySlot[slot]?.currentTexture
+                          ?? matPass.textures[slot] else { continue }
+                encoder.setFragmentTexture(texture, index: binding.index)
+                if binding.index < 16 {
+                    encoder.setFragmentSamplerState(sampler, index: binding.index)
                 }
             }
 
@@ -2545,21 +2721,19 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                         index: Int(slot)
                     )
                 default:
-                    break
+                    guard let texture = layerOutputs[rtName] else { continue }
+                    encoder.setFragmentTexture(texture, index: Int(slot))
+                    // The same logical sampler can have different reflected
+                    // Metal indices in the vertex and fragment stages.
+                    if let binding = matPass.bindings.fragmentTextures.first(where: { $0.index == Int(slot) }),
+                       let vertex = matPass.bindings.vertexTextures.first(where: { $0.name == binding.name }) {
+                        encoder.setVertexTexture(texture, index: vertex.index)
+                        encoder.setVertexSamplerState(sampler, index: vertex.index)
+                    }
                 }
             }
 
-            // Bind sampler
-            let sampler = samplerPool.sampler(address: .repeat, filter: .linear)
-            encoder.setFragmentSamplerState(sampler, index: 0)
-            // Multi-texture rig materials need a sampler for every active slot.
-            // Leave the legacy material path unchanged for unrelated scenes.
-            if loadedScene?.hasScriptedBones == true {
-                for binding in matPass.bindings.fragmentTextures where (1..<16).contains(binding.index) {
-                    encoder.setFragmentSamplerState(sampler, index: binding.index)
-                }
-            }
-            for slot in matPass.runtimeRenderTargetSlots.keys where slot != 0 {
+            for slot in matPass.runtimeRenderTargetSlots.keys where slot < 16 {
                 encoder.setFragmentSamplerState(sampler, index: Int(slot))
             }
 
@@ -2604,6 +2778,11 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                         indexBufferOffset: range.indexStart * MemoryLayout<UInt16>.size
                     )
                 }
+            } else if screenCopy {
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: 6, indexType: .uint16,
+                                              indexBuffer: effectQuadIndexBuffer, indexBufferOffset: 0)
+            } else if let mesh {
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: mesh.count)
             } else {
                 encoder.drawIndexedPrimitives(
                     type: .triangle, indexCount: obj.materialIndexCount, indexType: .uint16,
@@ -2676,9 +2855,14 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             // workaround flag is set. See `Self.skipMultiPassEffects` doc.
             let hasTopology = !effect.fbos.isEmpty
                 || effect.passes.contains(where: { $0.target?.isEmpty == false || !$0.bind.isEmpty })
+            let retainedComposite = retainsSheet && effect.supportsRetainedComposite
+            let screenCache = retainedComposite || (obj.fullscreen && obj.isPassthroughLayer
+                && effect.supportsScreenCache && loadedScene?.usesScriptModels == true)
             if Self.skipMultiPassEffects
+                && !screenCache
                 && hasTopology
                 && !effect.supportsSignedFeedback
+                && !effect.supportsLocalBlur
                 && !Self.multiPassEffectObjectIds.contains(obj.id) {
                 continue
             }
@@ -2690,20 +2874,32 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             let usesSimulation = effect.fbos.contains { $0.isSignedRG }
             for fbo in effect.fbos {
                 let fixed = fbo.fittedSize(width: Int(obj.objectSize.x), height: Int(obj.objectSize.y))
-                let w = fixed?.width ?? max(1, Int(Float(Int(obj.objectSize.x) / max(1, fbo.scale)) * resolutionScale))
-                let h = fixed?.height ?? max(1, Int(Float(Int(obj.objectSize.y) / max(1, fbo.scale)) * resolutionScale))
-                let format: MTLPixelFormat = fbo.isSignedRG ? .rg16Float : .bgra8Unorm
-                let persistent = fbo.unique || fbo.isSignedRG
+                let w = fixed?.width ?? max(1, Int(Float(Int(obj.objectSize.x) / max(1, fbo.scale)) * targetScale))
+                let h = fixed?.height ?? max(1, Int(Float(Int(obj.objectSize.y) / max(1, fbo.scale)) * targetScale))
+                let format = SceneLoader.effectTargetFormat(fbo, retained: effect.supportsRetainedComposite)
+                let persistent = screenCache || fbo.unique || fbo.isSignedRG
                 let texture = usesReusableEffectTargets && !persistent
                     ? fboProvider.obtainReusableNamedFbo(name: fbo.name, width: w, height: h, pixelFormat: format)
                     : fboProvider.obtainNamedFbo(
                         objectId: obj.id, name: persistent ? "\(effect.effectId):\(fbo.name)" : fbo.name,
                         width: w, height: h, pixelFormat: format
                     )
-                if let tex = texture { fboMap[fbo.name] = tex }
+                guard let texture else { continue }
+                // A feedback mask can be sampled before the first write;
+                // after creation or resize it must start transparent.
+                if screenCache && !initializedScreenTargets.contains(texture) {
+                    let clear = MTLRenderPassDescriptor()
+                    clear.colorAttachments[0].texture = texture
+                    clear.colorAttachments[0].loadAction = .clear
+                    clear.colorAttachments[0].storeAction = .store
+                    guard let encoder = cmd.makeRenderCommandEncoder(descriptor: clear) else { continue }
+                    encoder.endEncoding()
+                    initializedScreenTargets.add(texture)
+                }
+                fboMap[fbo.name] = texture
             }
             // Don't run an RG pipeline against a BGRA fallback if allocation failed.
-            if usesSimulation && effect.fbos.contains(where: { fboMap[$0.name] == nil }) {
+            if (usesSimulation || screenCache || effect.supportsLocalBlur) && effect.fbos.contains(where: { fboMap[$0.name] == nil }) {
                 flattenedEffectPassIndex += effect.passes.count
                 continue
             }
@@ -2737,7 +2933,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 // marker and the per-object FBO topology. Shared-FBO fallback
                 // stores screen-space pixels, so sampling it with object-local
                 // UVs would be incorrect and must retain the legacy path.
-                let isFinalSyntheticColorBlendPass = usingPerObjectFBO
+                let isFinalSyntheticColorBlendPass = capturePlane == nil && usingPerObjectFBO
                     && effect.effectId == -1
                     && visibleEffects.last?.origIdx == effectOrigIdx
                     && effect.passes.indices.last == effectPassIdx
@@ -2810,7 +3006,11 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 } else {
                     let passDesc = MTLRenderPassDescriptor()
                     passDesc.colorAttachments[0].texture = outputTex
-                    if let copyRegion = energySavingCopyRegion {
+                    if screenCache && !writingToWriteBuffer {
+                        // The vertex stage can suppress a cached draw or
+                        // update only the area covered by the brush.
+                        passDesc.colorAttachments[0].loadAction = .load
+                    } else if let copyRegion = energySavingCopyRegion {
                         let coversTarget = copyRegion.origin.x == 0
                             && copyRegion.origin.y == 0
                             && copyRegion.size.width == outputTex.width
@@ -3005,13 +3205,22 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                         compositeScissor = Self.sparseScissor(box)
                     }
                 }
+                // Lens filters express offsets in source-image pixels, even
+                // when writing a smaller scratch target. A zero texel size
+                // makes their aspect correction divide by zero.
+                var effectOverrides: [String: [UInt8]] = [:]
+                if effect.supportsLocalBlur {
+                    let texel = SIMD2<Float>(1 / Float(readBuffer.width), 1 / Float(readBuffer.height))
+                    effectOverrides["g_TexelSize"] = withUnsafeBytes(of: texel) { Array($0) }
+                }
                 WEUniformBinder.bind(
                     encoder: encoder,
                     bindings: effectPass.bindings,
                     context: effectContext,
                     constantValues: mergedEffectConstants,
                     metadata: effectPass.metadata,
-                    textureSlotResolutions: texRes
+                    textureSlotResolutions: texRes,
+                    standardOverrides: effectOverrides
                 )
 
                 // 3. Bind fragment textures + samplers — by NAME (Metal argument
@@ -3107,7 +3316,11 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                         )
                         encoder.setFragmentSamplerState(clampSampler, index: Int(slot))
                     default:
-                        // Unknown runtime render target — log for diagnostics.
+                        if let texture = layerOutputs[rtName] {
+                            encoder.setFragmentTexture(texture, index: Int(slot))
+                            encoder.setFragmentSamplerState(clampSampler, index: Int(slot))
+                            continue
+                        }
                         logger.info("[RuntimeRTSlotDiag] unknown render-target name=\"\(rtName, privacy: .private)\" slot=\(slot) effectId=\(effect.effectId) objId=\(obj.id)")
                     }
                 }
@@ -3155,7 +3368,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
                 //    passes via bind={name: 'previous'}.
                 // Feedback passes update simulation state, not the source image.
                 // The final composite reads both the image and the signed field.
-                if !usesSimulation || writingToWriteBuffer {
+                // Named blur intermediates are scratch. "previous" is the input
+                // image, not the last downsampled texture or circle-of-confusion map.
+                if (!usesSimulation && !screenCache && !effect.supportsLocalBlur) || writingToWriteBuffer {
                     fboMap["previous"] = outputTex
                 }
                 if writingToWriteBuffer {
@@ -3209,6 +3424,10 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         // actual mesh and scene MVP directly into fullFrameBuffer. Running the
         // generic FBO composite afterward would draw the pre-blend ping-pong
         // content a second time and reintroduce the old geometry mismatch.
+        if let capturePlane {
+            capturePlane(readBuffer)
+            return
+        }
         guard !renderedFinalSyntheticColorBlend else { return }
         stageProfiler.beginStage(.composite)
         // Two paths:
@@ -3991,10 +4210,14 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
             Float(scene.projection.width) / 2,
             Float(scene.projection.height) / 2
         )
+        // Per-cutout position terms would expand the distance between
+        // connected parts even with a stationary pointer. Keep depth and
+        // pointer response, but translate the assembled rig as one layer.
+        let anchor = scene.cutoutParallaxOrigin(for: object.id)
         let translation = WEParallaxTransformPolicy.worldTranslation(
             objectPosition: SIMD2<Float>(
-                modelMatrix.columns.3.x,
-                modelMatrix.columns.3.y
+                anchor?.x ?? modelMatrix.columns.3.x,
+                anchor?.y ?? modelMatrix.columns.3.y
             ),
             cameraPosition: cameraPosition,
             pointerPosition: scene.parallaxDisplacement,
@@ -4316,7 +4539,11 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         }
 
         var identityParams = SIMD4<Float>(1, 1, 0, 0)
-        encoder.setRenderPipelineState(blitPipeline)
+        let additive = WESharedCompositePolicy.isAdditive(
+            hasEffectLayer: obj.hasEffectLayer, passCount: obj.materialPasses.count,
+            objectBlend: obj.blendMode, materialBlend: obj.materialPasses.first?.blendMode
+        )
+        encoder.setRenderPipelineState(additive ? additiveBlitPipeline : blitPipeline)
         encoder.setVertexBytes(&identityParams, length: MemoryLayout<SIMD4<Float>>.size, index: 0)
         encoder.setFragmentTexture(source, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
@@ -4622,6 +4849,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     /// Metal device.
     private struct SharedPipelines {
         let blit: MTLRenderPipelineState
+        let additiveBlit: MTLRenderPipelineState
         let pingPongCopy: MTLRenderPipelineState
         let present: MTLRenderPipelineState
         let objectQuadComposite: MTLRenderPipelineState
@@ -4639,8 +4867,9 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         if let cached = sharedPipelinesByDevice[key] {
             return cached
         }
+        let blits = try makeBlitPipelines(device: device)
         let pipelines = SharedPipelines(
-            blit: try makeBlitPipeline(device: device),
+            blit: blits.over, additiveBlit: blits.additive,
             pingPongCopy: try makePingPongCopyPipeline(device: device),
             present: try makePresentPipeline(device: device),
             objectQuadComposite: try makeObjectQuadCompositePipeline(
@@ -4667,6 +4896,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     private let device: MTLDevice
     private let commandQueue: MTLCommandQueue
     private let blitPipeline: MTLRenderPipelineState
+    private let additiveBlitPipeline: MTLRenderPipelineState
     /// Opaque copy used inside a cropped effect's render encoder to keep the
     /// two ping-pong textures synchronized without a separate blit encoder.
     private let pingPongCopyPipeline: MTLRenderPipelineState
@@ -4982,7 +5212,7 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     /// rather than the topology system itself. See the spec's Closing Summary
     /// for details and follow-up plans.
     ///
-    /// Fully compiled signed feedback chains have a separate validated path.
+    /// Only validated feedback, local blur and scripted screen caches opt in.
     private static let skipMultiPassEffects: Bool = true
 
     /// Parses a name like "g_Texture2" → 2.
@@ -5146,7 +5376,8 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
     }
     """
 
-    private static func makeBlitPipeline(device: MTLDevice) throws -> MTLRenderPipelineState {
+    private static func makeBlitPipelines(device: MTLDevice) throws
+        -> (over: MTLRenderPipelineState, additive: MTLRenderPipelineState) {
         let library: MTLLibrary
         do {
             library = try device.makeLibrary(source: blitShaderSource, options: nil)
@@ -5167,7 +5398,12 @@ public final class SceneRenderer: NSObject, MTKViewDelegate {
         desc.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
 
         do {
-            return try device.makeRenderPipelineState(descriptor: desc)
+            let over = try device.makeRenderPipelineState(descriptor: desc)
+            // Source RGB was multiplied by alpha when rendering the material
+            // over clear. Add that result once, preserving the scene underneath.
+            desc.colorAttachments[0].destinationRGBBlendFactor = .one
+            desc.colorAttachments[0].destinationAlphaBlendFactor = .one
+            return (over, try device.makeRenderPipelineState(descriptor: desc))
         } catch {
             throw SceneRendererError.metalError("Blit pipeline state failed: \(error.localizedDescription)")
         }

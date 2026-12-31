@@ -60,6 +60,21 @@ Aurora/
 
 </details>
 
+### Workshop in Terminal
+
+Set `WORKSHOP_ID` to a Workshop ID or Steam item link. Sign in once in **Workshop** and remember the account to download new items.
+
+```sh
+we="/Applications/Wallpaper Engine.app/Contents/MacOS/Wallpaper Engine"
+"$we" workshop open --days 1
+"$we" workshop list --days 7 --include "Audio responsive"
+"$we" workshop list --sort recent --page 2
+"$we" workshop apply "$WORKSHOP_ID"
+"$we" workshop status "$WORKSHOP_ID"
+```
+
+The default is **Scene · trending this week**. Use `--days` with trend, or sort by `recent`, `updated`, `subscribed` or `rated`. To play a video, add `--type video`. Commands return JSON. For scenes, `apply` waits for the first frame; `status` reads live diagnostics for the selected item. See `workshop --help` for filters.
+
 <a id="assets"></a>
 ## When do I need Windows assets?
 

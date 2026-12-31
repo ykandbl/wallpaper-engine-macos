@@ -21,27 +21,44 @@ struct ScriptTransformer {
 
     static let boneAPINames = [
         "getBoneIndex", "setLocalBoneAngles", "setLocalBoneOrigin",
-        "getLocalBoneAngles", "getLocalBoneOrigin", "getBoneCount"
+        "getLocalBoneAngles", "getLocalBoneOrigin", "getBoneCount",
+        "getAttachmentIndex", "getAttachmentMatrix", "getAnimationLayer"
     ]
 
     static let installBoneBindings = #"""
-    (function(rigs, laneCount) {
+    (function(rigs, laneCount, clipStride) {
       const buffer = new Float32Array(laneCount);
       // A controller may probe a layer which has no skeleton.
       for (const layer of Object.values(globalThis.__sceneLayersById)) {
-        layer.getBoneIndex = () => -1;
+        layer.getBoneIndex = layer.getAttachmentIndex = () => -1;
+        layer.getAttachmentMatrix = layer.getAnimationLayer = () => undefined;
         layer.getBoneCount = layer.getAnimationLayerCount = () => 0;
       }
       let offset = 0;
       for (const rig of rigs) {
         const base = offset, names = rig.names, clips = base + 8 * names.length;
-        offset = clips + 2 * rig.layers;
+        const attachments = clips + clipStride * rig.layers;
+        offset = attachments + 16 * rig.attachments.length;
         const layer = globalThis.__sceneLayersById[String(rig.id)];
         if (!layer) continue;
         const indices = Object.create(null);
         for (let i = 0; i < names.length; ++i) {
           if (indices[names[i]] === undefined) indices[names[i]] = i;
         }
+        layer.getAttachmentIndex = name => rig.attachments.indexOf(name);
+        layer.getAttachmentMatrix = i => {
+          if (!Number.isInteger(i) || i < 0 || i >= rig.attachments.length) return undefined;
+          const p = attachments + 16 * i;
+          if (buffer[p+15] !== 1) return undefined;
+          const world = layer.getTransformMatrix().m, result = new Mat4();
+          for (let c = 0; c < 16; c += 4) {
+            for (let r = 0; r < 4; ++r) {
+              result.m[c+r] = world[r] * buffer[p+c] + world[r+4] * buffer[p+c+1]
+                            + world[r+8] * buffer[p+c+2] + world[r+12] * buffer[p+c+3];
+            }
+          }
+          return result;
+        };
         layer.getBoneCount = () => names.length;
         layer.getBoneIndex = name => indices[name] === undefined ? -1 : indices[name];
         const valid = i => Number.isInteger(i) && i >= 0 && i < names.length;
@@ -61,16 +78,36 @@ struct ScriptTransformer {
         layer.getLocalBoneOrigin = i => read(i, 4);
         layer.setLocalBoneAngles = (i, v) => write(i, 0, v);
         layer.setLocalBoneOrigin = (i, v) => write(i, 4, v);
-        const animations = Array.from({length:rig.layers}, (_, i) => ({
-          get blend() { return buffer[clips + 2*i]; },
-          set blend(value) {
-            if (!Number.isFinite(value)) return;
-            buffer[clips + 2*i] = Math.min(1, Math.max(0, value));
-            buffer[clips + 2*i + 1] = 1;
-          }
-        }));
+        const animations = Array.from({length:rig.layers}, (_, i) => {
+          const p = clips + clipStride * i;
+          return {
+            // Stop clears older seeks; a subsequent setFrame still takes effect.
+            play() { buffer[p+2] = buffer[p+2] >= 3 ? 4 : 1; },
+            pause() { buffer[p+2] = buffer[p+2] >= 3 ? 3 : 2; },
+            stop() { buffer[p+2] = 3; buffer[p+5] = -1; },
+            get blend() { return buffer[p]; },
+            set blend(value) {
+              if (!Number.isFinite(value)) return;
+              buffer[p] = Math.min(1, Math.max(0, value));
+              buffer[p+1] = 1;
+            },
+            get rate() { return buffer[p+3]; },
+            set rate(value) {
+              if (!Number.isFinite(value) || !Number.isFinite(Math.fround(value))) return;
+              buffer[p+3] = value;
+              buffer[p+4] = 1;
+            },
+            setFrame(frame) {
+              if (!Number.isFinite(frame) || !Number.isFinite(Math.fround(frame))) return;
+              buffer[p+5] = Math.max(0, frame);
+            }
+          };
+        });
         layer.getAnimationLayerCount = () => animations.length;
-        layer.getAnimationLayer = i => Number.isInteger(i) ? animations[i] : undefined;
+        layer.getAnimationLayer = key => {
+          const i = typeof key === "string" ? rig.layerNames.indexOf(key) : key;
+          return Number.isInteger(i) && i >= 0 && i < animations.length ? animations[i] : undefined;
+        };
       }
       return buffer;
     })
@@ -92,7 +129,7 @@ struct ScriptTransformer {
     globalThis.__currentScriptLayer = null;
     globalThis.__sceneCtx = globalThis.__sceneCtx || {};
     globalThis.__hostActions = globalThis.__hostActions || [];
-    globalThis.__localStorageData = globalThis.__localStorageData || {};
+    globalThis.__localStorageData = globalThis.__localStorageData || Object.create(null);
 
     globalThis.__hostVec3 = function(value, fallback) {
       if (value instanceof Vec3) return new Vec3(value);
@@ -234,6 +271,66 @@ struct ScriptTransformer {
         if (layer.__parentId == null) return null;
         return globalThis.__sceneLayersById[String(layer.__parentId)] || null;
       };
+      layer.setParent = function(parent) {
+        const next = parent ? parent.id : null;
+        if (next === layer.__parentId || next === id) return;
+        layer.__parentId = next;
+        globalThis.__sceneStructuralEvents.push({type:'parent', id:id, parent:next});
+      };
+      const effects = Array.isArray(seed.effects) ? seed.effects : [];
+      const effectHandles = new Map();
+      layer.getEffect = function(index) {
+        if (typeof index === 'string' && index.length > 0)
+          index = effects.findIndex(effect => effect.name === index);
+        if (!Number.isInteger(index) || index < 0) return null;
+        if (effectHandles.has(index)) return effectHandles.get(index);
+        const effect = effects[index];
+        let visible = effect ? !!effect.visible : true;
+        const materials = new Map();
+        const handle = {
+          getMaterial(pass) {
+            if (!Number.isInteger(pass) || pass < 0 || !effect || !Array.isArray(effect.materials)
+                || pass >= effect.materials.length) return null;
+            if (materials.has(pass)) return materials.get(pass);
+            const values = Object.create(null);
+            for (const name of effect.materials[pass]) {
+              if (typeof name !== 'string' || name.length > 256) continue;
+              let current;
+              Object.defineProperty(values, name, {
+                enumerable: true,
+                get() { return current; },
+                set(value) {
+                  if (globalThis.__passWrites.length >= 4096) return;
+                  let components;
+                  if (typeof value === 'number') components = [value];
+                  else if (value instanceof Vec4) components = [value.x,value.y,value.z,value.w];
+                  else if (value instanceof Vec3) components = [value.x,value.y,value.z];
+                  else if (value instanceof Vec2) components = [value.x,value.y];
+                  else return;
+                  if (!components.every(Number.isFinite)) return;
+                  current = value;
+                  globalThis.__passWrites.push([id,index,pass,name,components]);
+                }
+              });
+            }
+            materials.set(pass, values);
+            return values;
+          },
+          get visible() { return visible; },
+          set visible(value) {
+            if (!effect || globalThis.__effectWrites.length >= 4096) return;
+            visible = !!value;
+            globalThis.__effectWrites.push([id,index,null,visible ? 1 : 0]);
+          },
+          setMaterialProperty(name, value) {
+            if (typeof name !== 'string' || name.length > 256 || !Number.isFinite(value)
+                || globalThis.__effectWrites.length >= 4096) return;
+            globalThis.__effectWrites.push([id,index,name,value]);
+          }
+        };
+        if (effect) effectHandles.set(index, handle);
+        return handle;
+      };
       layer.getTransformMatrix = function() {
         var chain = [];
         var current = layer;
@@ -335,7 +432,31 @@ struct ScriptTransformer {
       return null;
     };
 
+    globalThis.IModelData = Object.freeze({POSITION:0, NORMAL:1, UV:2, COLOR:3});
+    globalThis.__modelStreams = Object.create(null);
+    globalThis.__effectWrites = [];
+    globalThis.__passWrites = [];
     globalThis.__sceneHost = {
+      getLayerByID: id => globalThis.__sceneLayersById[String(id)] || null,
+      createModelData: function(config) {
+        const shapes = config && config.shapes;
+        if (!Array.isArray(shapes) || shapes.length !== 1) throw new TypeError("Expected a single mesh shape");
+        const shape = shapes[0], format = shape.vertexFormat.join(',');
+        if (format !== '0,1,2' && format !== '0,1,2,3') throw new TypeError('Unsupported mesh format');
+        const model = {
+          stride: format === '0,1,2' ? 8 : 12, material: String(shape.material),
+          applyData(data) {
+            const buffer = data.vertexBuffer;
+            if (!(buffer instanceof Float32Array) || buffer.length % (3 * this.stride) || buffer.length > 4194304)
+              throw new RangeError('Invalid dynamic triangle buffer');
+            this.buffer = buffer.byteOffset === 0 ? buffer : new Float32Array(buffer);
+            this.revision++;
+          },
+          revision: 0
+        };
+        model.applyData(shape);
+        return model;
+      },
       get time(){ return Number(globalThis.__sceneCtx.time || 0); },
       get currentTime(){ return Number(globalThis.__sceneCtx.time || 0); },
       get dt(){ return Number(globalThis.__sceneCtx.dt || 0); },
@@ -389,6 +510,10 @@ struct ScriptTransformer {
           ? config
           : String((isObject && (config.image || config.model || config.file || config.asset)) || '');
         var id = globalThis.__nextCreatedLayerId++;
+        if (isObject && config.model && config.model.buffer instanceof Float32Array) {
+          globalThis.__modelStreams[id] = config.model;
+          asset = config.model.material;
+        }
         var canvas = globalThis.__hostVec3(globalThis.__sceneCtx.canvasSize);
         var creator = globalThis.__currentScriptLayer;
         var seed = {
@@ -416,6 +541,10 @@ struct ScriptTransformer {
           type: 'createLayer',
           id: id,
           asset: asset,
+          meshStride: globalThis.__modelStreams[id]?.stride || 0,
+          text: isObject && typeof config.text === 'string' ? config.text : null,
+          pointSize: isObject && Number(config.pointsize),
+          font: isObject && String(config.font || ''),
           name: layer.name,
           workshopId: String(globalThis.__currentScriptWorkshopId || ''),
           creatorId: creator && Number.isFinite(creator.id) ? creator.id : -1,
@@ -440,6 +569,7 @@ struct ScriptTransformer {
             break;
           }
         }
+        delete globalThis.__modelStreams[layer.id];
         delete globalThis.__sceneLayersById[String(layer.id)];
         if (layer.name && globalThis.__sceneLayersByName[layer.name] === layer) {
           delete globalThis.__sceneLayersByName[layer.name];
@@ -540,6 +670,8 @@ struct ScriptTransformer {
         AUDIO_RESOLUTION_16: 16,
         AUDIO_RESOLUTION_32: 32,
         AUDIO_RESOLUTION_64: 64,
+        registerAsset: function(path) { return String(path); },
+        get screenResolution(){ return globalThis.__hostVec3(globalThis.__sceneCtx.canvasSize); },
         get userProperties(){ return globalThis.__projectControls(this); },
         get frametime(){ return Number(globalThis.__sceneCtx.dt || 0); },
         get runtime(){ return Number(globalThis.__sceneCtx.time || 0); },
@@ -788,6 +920,11 @@ struct ScriptTransformer {
               });
             },
             _eventNames: Object.keys(__events).reduce(function(result, name){ result[name] = typeof __events[name] === 'function'; return result; }, {}),
+            _setBoundVisibility: function(value) {
+              // Seed init(value) as well as the shared layer. A cold launch
+              // must not overwrite a restored setting with the editor default.
+              if (__property === 'visible') __accept(value);
+            },
             _setProperties: function(changed) {
               Object.keys(changed || {}).forEach(function(key){ __props[key] = changed[key]; });
               if (__initialized && typeof applyUserProperties === 'function') applyUserProperties(globalThis.__propertyEvent(engine, changed || {}, false));

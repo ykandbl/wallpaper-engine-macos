@@ -20,7 +20,7 @@ struct ContentView: View {
     
     @ObservedObject var wallpaperViewModel: WallpaperViewModel
     
-    @StateObject private var workshop = WorkshopModel()
+    @ObservedObject private var workshop = AppDelegate.shared.workshop
     @State var isDropTargeted = false
     @State var isParseFinished = false
     @State var isFilterReveal = true

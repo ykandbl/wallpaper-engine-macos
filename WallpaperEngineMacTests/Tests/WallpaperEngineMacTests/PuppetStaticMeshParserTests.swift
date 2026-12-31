@@ -54,6 +54,58 @@ final class PuppetStaticMeshParserTests: XCTestCase {
         }
     }
 
+    func testStaticScenePartsUseIndependentVerticesAndMaterialPaths() throws {
+        let file = makeStaticParts()
+        let parts = try WEPuppetStaticMeshParser.staticParts(file)
+        XCTAssertEqual(parts.map(\.material), ["materials/p0.json", "materials/p1.json"])
+        XCTAssertEqual(parts.map { $0.vertices.count }, [144, 144])
+        XCTAssertEqual(parts.map { $0.indices.count }, [6, 6])
+        let sliced = (Data([9, 8]) + file).dropFirst(2)
+        XCTAssertEqual(try WEPuppetStaticMeshParser.staticParts(sliced).count, 2)
+        XCTAssertThrowsError(try WEPuppetStaticMeshParser.parse(file))
+    }
+
+    func testStaticScenePartsRejectMalformedStreams() {
+        let valid = makeStaticParts()
+        for end in 0..<valid.count {
+            XCTAssertThrowsError(try WEPuppetStaticMeshParser.staticParts(valid.prefix(end)))
+        }
+        for invalid in [makeStaticParts(lastIndex: 3), makeStaticParts(count: 0),
+                        makeStaticParts(count: 129), makeStaticParts(value: .nan),
+                        makeStaticParts(materialPrefix: "materials/../"), valid + Data([1])] {
+            XCTAssertThrowsError(try WEPuppetStaticMeshParser.staticParts(invalid))
+        }
+    }
+
+    func testPerspectiveModelParticipatesInTransformGraph() throws {
+        let data = Data(#"{"id":7,"model":"models/sample.mdl","origin":"1 2 3"}"#.utf8)
+        let object = try JSONDecoder().decode(WESceneObject.self, from: data)
+        let result = SceneObjectParentResolver.resolve(objects: [object])
+        let matrix = try XCTUnwrap(result.modelMatricesByID[7])
+        XCTAssertEqual(matrix.columns.3, SIMD4<Float>(1, 2, 3, 1))
+    }
+
+    private func makeStaticParts(
+        lastIndex: UInt16 = 2, count: UInt32 = 2, value: Float = 1,
+        materialPrefix: String = "materials/"
+    ) -> Data {
+        var data = Data("MDLV0023\0".utf8)
+        for v: UInt32 in [15, 1, count] { append(v, to: &data) }
+        for i in 0..<min(2, count) {
+            data.append(Data("\(materialPrefix)p\(i).json\0".utf8))
+            append(UInt32(0), to: &data)
+            data.append(Data(repeating: 0, count: 24))
+            append(UInt32(15), to: &data)
+            append(UInt32(144), to: &data)
+            for _ in 0..<36 { append(value, to: &data) }
+            append(UInt32(6), to: &data)
+            for index: UInt16 in [0, 1, lastIndex] { append(index, to: &data) }
+            data.append(Data(repeating: 0, count: 6))
+        }
+        data.append(0)
+        return data
+    }
+
     private func makeMDLV23(
         vertices: [(SIMD3<Float>, SIMD2<Float>)],
         indices: [UInt16],

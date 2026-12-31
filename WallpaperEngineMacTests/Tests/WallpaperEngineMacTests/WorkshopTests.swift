@@ -340,4 +340,40 @@ extension WorkshopTests {
         XCTAssertEqual(WorkshopAttribution.itemID(declared:nil,link:nil,folder:"66"),"66")
         XCTAssertNil(WorkshopAttribution.itemID(declared:nil,link:"https://example.org/42",folder:"My Photos"))
     }
+
+    func testWorkshopCommandDefaultsAndFilterTranslation() throws {
+        let base = try WorkshopCommand(["list"])
+        XCTAssertEqual(base.filters, WorkshopFilters())
+        XCTAssertEqual(base.filters.kind, "Scene")
+        XCTAssertEqual(base.filters.days, 7)
+        let c = try WorkshopCommand(["open","--days","1","--page","2","--query","树 + 海",
+            "--rating","everyone","--include","audio responsive","--exclude","Anime",
+            "--resolution","3840 x 2160"])
+        let parts = try XCTUnwrap(URLComponents(url: c.filters.url(query: c.query, page: c.page),
+                                                resolvingAgainstBaseURL: false))
+        let fields = try XCTUnwrap(parts.queryItems)
+        XCTAssertEqual(fields.filter { $0.name == "requiredtags[]" }.compactMap(\.value),
+                       ["Scene","Wallpaper","3840 x 2160","Everyone","Audio responsive"])
+        for (key, value) in ["days":"1","p":"2","searchtext":"树 + 海","excludedtags[]":"Anime"] {
+            XCTAssertTrue(fields.contains(URLQueryItem(name: key, value: value)))
+        }
+        for (option, sort) in ["recent":"mostrecent","subscribed":"totaluniquesubscribers",
+                               "updated":"lastupdated","rated":"toprated"] {
+            let filters = try WorkshopCommand(["list","--sort",option]).filters
+            XCTAssertEqual(filters.sort, sort)
+            XCTAssertFalse(filters.url(query:"",page:1).absoluteString.contains("days="))
+        }
+    }
+
+    func testWorkshopCommandsRejectExtraAuthorityAndMalformedInputs() throws {
+        XCTAssertEqual(try WorkshopCommand(["apply","https://steamcommunity.com/sharedfiles/filedetails/?id=123"]).id, "123")
+        XCTAssertEqual(try WorkshopCommand(["apply","123","--type","video"]).filters.kind, "Video")
+        XCTAssertEqual(try WorkshopCommand(["status","123"]).id, "123")
+        for args in [[], ["set"], ["apply","../foo"], ["apply","12","--type","all"], ["apply","12","--password","bad"],
+                     ["status","12","--page","1"], ["list","--days","8"], ["list","--sort","recent","--days","7"],
+                     ["open","--query"], ["open","--page","0"], ["list","--include","Anime","--exclude","anime"],
+                     ["list","--page","1","--page","2"], ["list","--type","web"], ["open","--include","not-a-tag"]] {
+            XCTAssertThrowsError(try WorkshopCommand(args), "\(args)")
+        }
+    }
 }

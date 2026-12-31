@@ -405,6 +405,30 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         )
     }
 
+    func testTerminalAttachmentWithoutClipRetainsBindPoseAndRejectsTruncation() throws {
+        let source = makeAnimatedMDLV23(attachmentName: "elbow")
+        let skeleton = try XCTUnwrap(source.range(of: Data("MDLS0004\0".utf8)))
+        let attachment = try XCTUnwrap(source.range(of: Data("MDAT0001\0".utf8)))
+        let clips = try XCTUnwrap(source.range(of: Data("MDLA0006\0".utf8)))
+        var data = Data(source[..<(clips.lowerBound - 2)])
+        func setOffset(_ value: Int, at start: Int) {
+            var encoded = UInt32(value).littleEndian
+            withUnsafeBytes(of: &encoded) { data.replaceSubrange(start..<(start + 4), with: $0) }
+        }
+        setOffset(attachment.lowerBound, at: skeleton.upperBound)
+        setOffset(data.count, at: attachment.upperBound)
+        for bytes in [data, data + Data([0])] {
+            let rig = try XCTUnwrap(WEPuppetStaticMeshParser.parse(bytes).rig)
+            XCTAssertTrue(rig.animations.isEmpty)
+            XCTAssertEqual(WEPuppetAttachmentPose.bindTranslations(for: rig)["elbow"], SIMD3(3, 4, 0))
+        }
+        for invalid in [Data(data.dropLast()), data + Data([1]), data + Data("MDL".utf8)] {
+            XCTAssertNil(try WEPuppetStaticMeshParser.parse(invalid).rig)
+        }
+        setOffset(data.count - 1, at: attachment.upperBound)
+        XCTAssertNil(try WEPuppetStaticMeshParser.parse(data).rig)
+    }
+
     func testCompleteSkeletonWithoutAnimationBlock() throws {
         let source = makeAnimatedMDLV23()
         let clip = try XCTUnwrap(source.range(of: Data("MDLA0006".utf8)))
@@ -443,6 +467,40 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         rig.setLocalBoneAngles(0, .zero)
         rig.setLocalBoneAngles(1, .zero)
         XCTAssertEqual(rig.advance(deltaTime: 0.02)[0], SIMD3(2,0,0))
+    }
+
+    func testAttachmentMatrixFollowsPoseAndKeepsDirectionsTranslationFree() throws {
+        let mesh = try WEPuppetStaticMeshParser.parse(makeAnimatedMDLV23(attachmentName: "anchor"))
+        let parent = try WEPuppetAnimator(mesh: mesh, layers: [.init(animation: .int(7))], scriptDriven: true)
+        let child = try WEPuppetAnimator(mesh: scriptRig(), layers: [], scriptDriven: true)
+        let engine = ScriptEngine()
+        let size = SIMD2<Float>(640, 480)
+        let seed: [String: Any] = ["id": 2, "parent": 1, "name": "child"]
+        engine.configureSceneLayers([
+            ["id": 1, "name": "root", "origin": [10, 20, 0], "scale": [2, 3, 1]], seed
+        ], canvasSize: size)
+        engine.configureScriptBones([(1, parent), (2, child)])
+        let handle = engine.createPropertyScript(
+            source: #"""
+            export function update(value) {
+                const root = thisLayer.getParent();
+                if (root.getAttachmentIndex("unknown") !== -1 || root.getAttachmentMatrix(-1)
+                    || root.getAttachmentMatrix(0.5) || root.getAttachmentMatrix(1)) return false;
+                const matrix = root.getAttachmentMatrix(root.getAttachmentIndex("anchor"));
+                const p = matrix.transformPoint(new Vec3(1, 1, 0));
+                const d = matrix.transformDirection(new Vec3(1, 1, 0));
+                thisLayer.setLocalBoneOrigin(0, new Vec3(p.x, p.y, d.x + d.y));
+                return true;
+            }
+            """#, scriptProperties: [:], initialValue: true, layerSeed: seed, canvasSize: size, property: .visible
+        )
+        for i in 0...1 {
+            engine.prepareScriptBones(deltaTime: 0.25, overrides: [:])
+            engine.tickLayer(handle: handle, time: Double(i), deltaTime: 0.25, fps: 4)
+            engine.applyScriptBones()
+            XCTAssertEqual(child.localPose(0).origin, SIMD3(i == 0 ? 18 : 20, 35, 5))
+            parent.advance(deltaTime: 0.25)
+        }
     }
 
     func testCrossLayerBoneScriptBatchesWritesAndRejectsBadIndices() throws {
@@ -643,6 +701,100 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
         XCTAssertEqual(rig.localPose(0).origin.x, 1, accuracy: 0.0001)
     }
 
+    func testScriptFrameSeekAndRateAreIndependentAcrossRigs() throws {
+        let mesh = try WEPuppetStaticMeshParser.parse(makeAnimatedMDLV23())
+        let clip = WEPuppetAnimationLayer(name: "wind", animation: .int(7), rate: .double(2))
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [clip], scriptDriven: true)
+        let other = try WEPuppetAnimator(mesh: mesh, layers: [clip], scriptDriven: true)
+        let engine = ScriptEngine()
+        let size = SIMD2<Float>(640, 480)
+        let seed: [String: Any] = ["id": 4, "name": "rig"]
+        engine.configureSceneLayers([seed, ["id": 5, "name": "other"]], canvasSize: size)
+        engine.configureScriptBones([(4, rig), (5, other)])
+        let handle = engine.createPropertyScript(
+            source: #"""
+            let n = 0;
+            export function update(v) {
+                const clip = thisLayer.getAnimationLayer("wind");
+                if (n === 0) {
+                    if (clip.rate !== 2) return false;
+                    clip.rate = 0;
+                    clip.setFrame(1);
+                    clip.setFrame(NaN);
+                    clip.rate = Infinity;
+                    clip.rate = 1e100;
+                }
+                if (n === 2) clip.rate = -1;
+                if (n === 3) { clip.pause(); clip.setFrame(99); }
+                if (n === 4) { clip.setFrame(1); clip.stop(); }
+                if (n === 5) { clip.stop(); clip.setFrame(0.25); }
+                if (n === 6) { clip.play(); clip.rate = 2; clip.setFrame(-1); }
+                n++;
+                return thisScene.getLayer("other").getAnimationLayer(0).rate === 2;
+            }
+            """#, scriptProperties: [:], initialValue: true, layerSeed: seed, canvasSize: size, property: .visible
+        )
+        for (i, expected) in [Float(2), 2, 1.5, 2, 0, 0.5, 0, 1].enumerated() {
+            engine.tickLayer(handle: handle, time: Double(i), deltaTime: 0.125, fps: 8)
+            XCTAssertEqual(engine.propertyValue(handle: handle, property: .visible), .bool(true))
+            engine.prepareScriptBones(deltaTime: 0.125, overrides: [:])
+            engine.applyScriptBones()
+            XCTAssertEqual(rig.advance(deltaTime: 0.125)[0].x, expected, accuracy: 0.0001, "step \(i)")
+            XCTAssertEqual(other.advance(deltaTime: 0.125)[0].x, [Float(1), 2, 1, 0][i % 4], accuracy: 0.0001)
+        }
+    }
+
+    func testSeekingAnAdditiveLayerDoesNotMoveTheBaseClip() throws {
+        let mesh = try WEPuppetStaticMeshParser.parse(twoClips(padding: 31, secondID: 201))
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [
+            .init(animation: .int(7)),
+            .init(animation: .int(201), additive: true)
+        ], scriptDriven: true)
+        rig.setLayerRate(1, 0)
+        rig.seekLayer(1, frame: 1)
+        rig.prepareScriptPose(deltaTime: 0.25, overrides: [:])
+        XCTAssertEqual(rig.advance(deltaTime: 0.25)[0].x, 3, accuracy: 0.0001)
+        rig.seekLayer(1, frame: .nan)
+        rig.setLayerRate(1, .infinity)
+        XCTAssertEqual(rig.advance(deltaTime: 0.25)[0].x, 4, accuracy: 0.0001)
+        rig.seekLayer(1, frame: 0)
+        XCTAssertEqual(rig.advance(deltaTime: 0)[0].x, 2, accuracy: 0.0001)
+    }
+
+    func testNamedOneShotStopsHoldsAndReplaysWithoutLooping() throws {
+        var data = makeAnimatedMDLV23()
+        let mode = try XCTUnwrap(data.range(of: Data("loop\0".utf8)))
+        data.replaceSubrange(mode, with: Data("single\0".utf8))
+        let mesh = try WEPuppetStaticMeshParser.parse(data)
+        let rig = try WEPuppetAnimator(mesh: mesh, layers: [.init(name: "click", animation: .int(7))], scriptDriven: true)
+        let engine = ScriptEngine()
+        let seed: [String: Any] = ["id": 4, "name": "rig"]
+        let size = SIMD2<Float>(640, 480)
+        engine.configureSceneLayers([seed], canvasSize: size)
+        engine.configureScriptBones([(4, rig)])
+        let handle = engine.createPropertyScript(
+            source: #"""
+            let n = 0;
+            export function update(v) {
+                const clip = thisLayer.getAnimationLayer("click");
+                if (!clip || thisLayer.getAnimationLayer("missing") || clip !== thisLayer.getAnimationLayer(0)) return false;
+                if (n === 0) clip.stop();
+                if (n === 1 || n === 3 || n === 5) clip.play();
+                if (n === 2) clip.pause();
+                if (n === 6) { clip.stop(); clip.play(); }
+                n++;
+                return true;
+            }
+            """#, scriptProperties: [:], initialValue: true, layerSeed: seed, canvasSize: size, property: .visible
+        )
+        for (i, expected) in [Float(0), 1, 1, 2, 2, 1, 1].enumerated() {
+            engine.tickLayer(handle: handle, time: Double(i), deltaTime: 0.25, fps: 4)
+            engine.prepareScriptBones(deltaTime: 0.25, overrides: [:])
+            engine.applyScriptBones()
+            XCTAssertEqual(rig.advance(deltaTime: 0.25)[0].x, expected, accuracy: 0.0001, "step \(i)")
+        }
+    }
+
     func testScriptReadsFreshClipAndDoesNotAccumulateOffsets() throws {
         let engine = ScriptEngine()
         let mesh = try WEPuppetStaticMeshParser.parse(makeAnimatedMDLV23())
@@ -672,6 +824,100 @@ final class PuppetAnimationRuntimeTests: XCTestCase {
             engine.applyScriptBones()
             XCTAssertEqual(rig.advance(deltaTime: 0.25)[0].x, i == 0 ? 6 : 5.5, accuracy: 0.0001)
         }
+    }
+
+    func testLocalBlurRequiresCompleteIndependentTargets() {
+        func pass(_ target: String?, _ slots: [Int: String]) -> WEEffectPass {
+            WEEffectPass(material: "filter", target: target, bind: slots.map { .init(name: $0.value, index: $0.key) })
+        }
+        func rgba(_ name: String, _ scale: Int) -> WEEffectFbo {
+            WEEffectFbo(name: name, scale: scale, format: "rgba_backbuffer")
+        }
+        var direct = WEEffectDocument(passes: [.init(material: "filter")])
+        XCTAssertTrue(direct.isDirectFilter)
+        direct.passes?[0].target = "missing"
+        XCTAssertFalse(direct.isDirectFilter)
+        direct.passes = [pass(nil, [0: "previous"])]
+        XCTAssertFalse(direct.isDirectFilter)
+        var rays = WEEffectDocument(passes: [
+            pass("a", [0: "previous"]), pass("b", [0: "a"]),
+            pass("a", [0: "b"]), pass("b", [0: "a"]),
+            pass(nil, [0: "b", 1: "previous"])
+        ], fbos: [rgba("a", 2), rgba("b", 2)])
+        XCTAssertFalse(rays.supportsLocalBlur)
+        XCTAssertTrue(rays.supportsLocalBlur(fullscreenInput: true))
+        rays.passes?[2].target = "b"
+        XCTAssertFalse(rays.supportsLocalBlur(fullscreenInput: true))
+        rays.passes?[2].target = "a"
+        rays.passes?[4] = pass(nil, [0: "b", 1: "a"])
+        XCTAssertFalse(rays.supportsLocalBlur(fullscreenInput: true))
+
+        var lens = WEEffectDocument(passes: [
+            pass("low", [0: "previous"]), pass("map", [0: "low"]),
+            pass("x", [0: "previous", 2: "map"]), pass("y", [0: "x", 1: "previous", 2: "map"]),
+            pass("blur", [0: "low", 1: "map"]), pass("low", [0: "blur", 2: "map"]),
+            pass(nil, [0: "low", 1: "y", 2: "map"])
+        ], fbos: [rgba("x", 1), rgba("low", 4), rgba("y", 1), rgba("blur", 4),
+                  .init(name: "map", scale: 4, format: "rg88")])
+        XCTAssertTrue(lens.supportsLocalBlur)
+        lens.passes?[2].target = "y"
+        XCTAssertFalse(lens.supportsLocalBlur)
+        lens.passes?[2].target = "x"
+        lens.passes?[6].bind?[0].index = 8
+        XCTAssertFalse(lens.supportsLocalBlur)
+
+        let levels = ["a", "b", "c", "d"]
+        var fields = [WEEffectFbo](), steps = [WEEffectPass]()
+        var input = "previous"
+        for (index, a) in levels.enumerated() {
+            let b = a + "tmp"
+            fields += [rgba(a, 2 << index), rgba(b, 2 << index)]
+            steps += [pass(a, [0: input]), pass(b, [0: a]), pass(a, [0: b])]
+            input = a
+        }
+        for level in levels.dropLast().reversed() {
+            steps.append(pass(level, [0: input]))
+            input = level
+        }
+        steps.append(pass(nil, [0: input, 2: "previous"]))
+        var glow = WEEffectDocument(passes: steps, fbos: fields)
+        XCTAssertTrue(glow.supportsLocalBlur)
+        glow.passes?[12].target = "d"
+        XCTAssertFalse(glow.supportsLocalBlur)
+        glow.passes = Array(steps.dropLast())
+        XCTAssertFalse(glow.supportsLocalBlur)
+        glow.passes = steps
+        glow.fbos?[2].fit = 128
+        XCTAssertFalse(glow.supportsLocalBlur)
+    }
+
+    func testScreenCacheRejectsAliasesAndIncompleteGraphs() throws {
+        let a = WEEffectFbo(name: "A", format: "rgba8888", fit: 640)
+        let b = WEEffectFbo(name: "B", format: "rgba8888", fit: 640)
+        let cache = WEEffectFbo(name: "C", format: "rgba_backbuffer", unique: true)
+        var graph = WEEffectDocument(passes: [
+            .init(material: "stamp", target: "A", bind: [.init(name: "B", index: 0)]),
+            .init(material: "copy", target: "B", bind: [.init(name: "A", index: 0)]),
+            .init(material: "coat", target: "C", bind: [.init(name: "B", index: 0), .init(name: "previous", index: 1)]),
+            .init(material: "show", bind: [.init(name: "C", index: 0)])
+        ], fbos: [cache, a, b])
+        XCTAssertTrue(graph.supportsScreenCache)
+        XCTAssertFalse(graph.supportsSignedFeedback)
+        XCTAssertEqual(a.fittedSize(width: 3840, height: 2160)?.height, 360)
+        graph.passes?[0].target = "B"
+        XCTAssertFalse(graph.supportsScreenCache)
+        graph.passes?[0].target = "A"
+        graph.passes?[2].bind?[1].index = 0
+        XCTAssertFalse(graph.supportsScreenCache)
+        graph.passes?.removeLast()
+        XCTAssertFalse(graph.supportsScreenCache)
+        var pair = WEEffectDocument(passes: [
+            .init(material: "save", target: "C", bind: [.init(name: "previous", index: 0)]),
+            .init(material: "read", bind: [.init(name: "C", index: 0)])
+        ], fbos: [cache])
+        XCTAssertTrue(pair.supportsScreenCache)
+        pair.fbos?[0].unique = false
+        XCTAssertFalse(pair.supportsScreenCache)
     }
 
     func testSignedFeedbackRequiresSeparateTargetsAndAComposite() throws {

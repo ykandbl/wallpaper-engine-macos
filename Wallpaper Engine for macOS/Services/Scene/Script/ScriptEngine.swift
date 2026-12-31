@@ -69,12 +69,17 @@ struct SceneScriptDynamicLayerCreation: Equatable {
     let visible: Bool
     let alignment: String
     let parallaxDepth: SIMD2<Float>
+    var meshStride = 0
+    var text: String?
+    var font = ""
+    var pointSize: Double = 32
 }
 
 struct SceneScriptStructuralState: Equatable {
     let createdLayers: [SceneScriptDynamicLayerCreation]
     let destroyedLayerIDs: Set<Int>
     let orderedLayerIDs: [Int]
+    var parents: [Int: Int] = [:]
 
     // Dynamic IDs are monotonically allocated. Destruction is terminal even
     // when both events arrive before the renderer drains the first batch.
@@ -84,7 +89,7 @@ struct SceneScriptStructuralState: Equatable {
     }
 
     var isEmpty: Bool {
-        createdLayers.isEmpty && destroyedLayerIDs.isEmpty && orderedLayerIDs.isEmpty
+        createdLayers.isEmpty && destroyedLayerIDs.isEmpty && orderedLayerIDs.isEmpty && parents.isEmpty
     }
 }
 
@@ -1806,7 +1811,8 @@ public final class ScriptEngine {
 
     func setPropertyScriptProperties(
         handle: ScriptLayerHandle,
-        values: [String: Any]
+        values: [String: Any],
+        visibility: Bool? = nil
     ) {
         guard !contextDisabled, let ctx = context,
               activeHandles.contains(handle) else {
@@ -1817,6 +1823,7 @@ public final class ScriptEngine {
         ctx.evaluateScript("""
         (function(){
           var l=globalThis.__layers[\(handle)];
+          if(l && l._setBoundVisibility && \(visibility != nil)) l._setBoundVisibility(\(visibility ?? false));
           if(l&&l._setProperties)l._setProperties(globalThis.__changedPropertySeed||{});
         })()
         """)
@@ -2021,6 +2028,102 @@ public final class ScriptEngine {
         return drained
     }
 
+    // Only the app supplies this URL. Headless checks must not read or
+    // overwrite a user's choices. Store JSON, not executable script source.
+    private static let storageQueue = DispatchQueue(label: "SceneScript.localStorage", qos: .utility)
+    private static let storageLimit = 256 * 1024
+    private var storageURL: URL?
+    private var pendingWrite: DispatchWorkItem?
+
+    func configureLocalStorage(at url: URL) {
+        storageURL = url
+        let data: Data? = Self.storageQueue.sync {
+            guard let meta = try? url.resourceValues(forKeys: [.fileSizeKey, .isSymbolicLinkKey]),
+                  meta.isSymbolicLink == false, let size = meta.fileSize, size <= Self.storageLimit else { return nil }
+            return try? Data(contentsOf: url)
+        }
+        guard let data, data.count <= Self.storageLimit,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        context?.setObject(object, forKeyedSubscript: "__localStorageData" as NSString)
+    }
+
+    func saveLocalStorageIfNeeded() {
+        guard let url = storageURL, let ctx = context,
+              ctx.objectForKeyedSubscript("__localStorageDirty")?.toBool() == true else { return }
+        ctx.setObject(false, forKeyedSubscript: "__localStorageDirty" as NSString)
+        guard let value = ctx.evaluateScript("JSON.stringify(globalThis.__localStorageData)"),
+              value.isString, let data = value.toString()?.data(using: .utf8),
+              data.count <= Self.storageLimit else { return }
+        pendingWrite?.cancel()
+        let write = DispatchWorkItem {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try data.write(to: url, options: .atomic)
+            } catch {
+                Logger(subsystem: "org.openwallpaperengine.mac", category: "SceneScript")
+                    .error("Unable to save this scene's local settings")
+            }
+        }
+        pendingWrite = write
+        Self.storageQueue.async(execute: write)
+    }
+
+    // Keep typed arrays inside JSCore. Copy their bytes synchronously, before
+    // any further VM calls; never serialize per-frame geometry through JSON.
+    func withModelVertices<T>(id: Int, stride: Int, _ body: (UnsafeRawBufferPointer) -> T?) -> T? {
+        guard !contextDisabled, let ctx = context, stride == 8 || stride == 12,
+              let model = ctx.objectForKeyedSubscript("__modelStreams")?.forProperty(String(id)),
+              let buffer = model.forProperty("buffer"), buffer.isObject else { return nil }
+        let ref = ctx.jsGlobalContextRef
+        var error: JSValueRef?
+        guard JSValueGetTypedArrayType(ref, buffer.jsValueRef, &error) == kJSTypedArrayTypeFloat32Array,
+              error == nil, let obj = JSValueToObject(ref, buffer.jsValueRef, &error), error == nil,
+              JSObjectGetTypedArrayByteOffset(ref, obj, &error) == 0, error == nil else { return nil }
+        let bytes = JSObjectGetTypedArrayByteLength(ref, obj, &error)
+        guard error == nil, bytes > 0, bytes <= 16 * 1024 * 1024,
+              bytes.isMultiple(of: 3 * stride * MemoryLayout<Float>.stride),
+              let ptr = JSObjectGetTypedArrayBytesPtr(ref, obj, &error), error == nil else { return nil }
+        return body(UnsafeRawBufferPointer(start: ptr, count: bytes))
+    }
+
+    // A null property key denotes a visibility write. Keep material names
+    // (including "visible") independent from the script effect's own flag.
+    func drainEffectWrites() -> [(Int, Int, String?, Double)] {
+        guard let queue = context?.objectForKeyedSubscript("__effectWrites"),
+              let count = queue.forProperty("length")?.toInt32(), count > 0 else { return [] }
+        guard count <= 4096 else {
+            queue.setValue(0, forProperty: "length")
+            return []
+        }
+        defer { queue.setValue(0, forProperty: "length") }
+        return (queue.toArray() ?? []).compactMap { item in
+            guard let fields = item as? [Any], fields.count == 4,
+                  let id = fields[0] as? Int, let effect = fields[1] as? Int,
+                  fields[2] is String || fields[2] is NSNull,
+                  let number = fields[3] as? Double,
+                  number.isFinite else { return nil }
+            return (id, effect, fields[2] as? String, number)
+        }
+    }
+
+    func drainPassWrites() -> [(Int, Int, Int, String, WESceneSettingValue)] {
+        guard let queue = context?.objectForKeyedSubscript("__passWrites"),
+              let count = queue.forProperty("length")?.toInt32(), count > 0 else { return [] }
+        defer { queue.setValue(0, forProperty: "length") }
+        guard count <= 4096 else { return [] }
+        return (queue.toArray() ?? []).compactMap { item in
+            guard let parts = item as? [Any], parts.count == 5,
+                  let id = parts[0] as? Int, let index = parts[1] as? Int,
+                  let pass = parts[2] as? Int, let key = parts[3] as? String, key.utf8.count <= 256,
+                  let values = parts[4] as? [Double], (1...4).contains(values.count),
+                  values.allSatisfy({ Float($0).isFinite }) else { return nil }
+            let value: WESceneSettingValue = values.count == 1
+                ? .double(values[0]) : .string(values.map { String($0) }.joined(separator: " "))
+            return (id, index, pass, key, value)
+        }
+    }
+
     func drainStructuralChanges() -> SceneScriptStructuralState {
         guard !contextDisabled, let ctx = context else {
             return SceneScriptStructuralState(createdLayers: [], destroyedLayerIDs: [], orderedLayerIDs: [])
@@ -2040,6 +2143,7 @@ public final class ScriptEngine {
         }
         let rawEvents = root["events"] as? [[String: Any]] ?? []
         let rawOrder = root["order"] as? [Any] ?? []
+        var parents: [Int: Int] = [:]
         var created: [SceneScriptDynamicLayerCreation] = []
         var destroyed = Set<Int>()
         for event in rawEvents {
@@ -2088,8 +2192,14 @@ public final class ScriptEngine {
                     color: vec3("color", fallback: .one),
                     visible: visible,
                     alignment: alignment,
-                    parallaxDepth: vec2("parallaxDepth", fallback: .zero)
+                    parallaxDepth: vec2("parallaxDepth", fallback: .zero),
+                    meshStride: event["meshStride"] as? Int ?? 0,
+                    text: event["text"] as? String,
+                    font: event["font"] as? String ?? "",
+                    pointSize: (event["pointSize"] as? NSNumber)?.doubleValue ?? 32
                 ))
+            case "parent":
+                parents[id] = event["parent"] as? Int ?? -1
             case "destroyLayer":
                 destroyed.insert(id)
             default:
@@ -2103,7 +2213,7 @@ public final class ScriptEngine {
         return SceneScriptStructuralState(
             createdLayers: created,
             destroyedLayerIDs: destroyed,
-            orderedLayerIDs: orderedIDs
+            orderedLayerIDs: orderedIDs, parents: parents
         )
     }
 
@@ -3069,33 +3179,47 @@ public final class ScriptEngine {
     }
 
     // One VM-owned array, laid out per rig as 8 floats per joint
-    // (xyz Euler, dirty, xyz translation, dirty), then a blend and dirty flag per clip.
+    // (xyz Euler, dirty, xyz translation, dirty), clip controls, then attachment matrices.
+    // Per clip: blend, dirty, playback, rate, dirty, requested frame (-1 = no seek).
+    private static let clipStride = 6
     private var boneTargets: [(id: Int, animator: WEPuppetAnimator)] = []
     private var boneBuffer: JSValue?
     private var boneLanes = 0
-    private var hasAnimatedRigs = false
+    private var needsPoseRefresh = false
+
+    private static func laneCount(_ rig: WEPuppetAnimator) -> Int {
+        8 * rig.boneCount + clipStride * rig.layerCount + 16 * rig.attachments.count
+    }
 
     func configureScriptBones(_ targets: [(id: Int, animator: WEPuppetAnimator)]) {
         boneTargets = []
         boneBuffer = nil
         boneLanes = 0
-        hasAnimatedRigs = false
+        needsPoseRefresh = false
         guard !targets.isEmpty, let ctx = context, !contextDisabled else { return }
-        let lanes = targets.reduce(0) { $0 + 8 * $1.animator.boneCount + 2 * $1.animator.layerCount }
+        let lanes = targets.reduce(0) { $0 + Self.laneCount($1.animator) }
         guard lanes > 0, lanes <= 8 * 1_048_576 else { return }
         let seeds: [[String: Any]] = targets.map {
-            ["id": $0.id, "names": $0.animator.boneNames, "layers": $0.animator.layerCount]
+            ["id": $0.id, "names": $0.animator.boneNames, "layers": $0.animator.layerCount,
+             "layerNames": $0.animator.layerNames,
+             "attachments": $0.animator.attachments.map(\.name)]
         }
         guard let install = ctx.evaluateScript(ScriptTransformer.installBoneBindings),
-              let buffer = install.call(withArguments: [seeds, lanes]),
+              let buffer = install.call(withArguments: [seeds, lanes, Self.clipStride]),
               buffer.isObject else { return }
         boneBuffer = buffer
         boneTargets = targets
         boneLanes = lanes
-        hasAnimatedRigs = targets.contains { $0.animator.layerCount > 0 }
+        needsPoseRefresh = targets.contains { $0.animator.layerCount > 0 || !$0.animator.attachments.isEmpty }
         withBoneLanes { rig, ptr in
-            for i in 0..<rig.layerCount { ptr[8 * rig.boneCount + 2 * i] = rig.layerBlend(i) }
+            for i in 0..<rig.layerCount {
+                let clip = ptr + 8 * rig.boneCount + Self.clipStride * i
+                clip[0] = rig.layerBlend(i)
+                clip[3] = rig.layerRate(i)
+                clip[5] = -1
+            }
             Self.exportPose(rig, ptr)
+            Self.exportAttachments(rig, ptr)
         }
     }
 
@@ -3111,7 +3235,7 @@ public final class ScriptEngine {
         var ptr = bytes.assumingMemoryBound(to: Float.self)
         for (_, rig) in boneTargets {
             body(rig, ptr)
-            ptr += 8 * rig.boneCount + 2 * rig.layerCount
+            ptr += Self.laneCount(rig)
         }
     }
 
@@ -3124,17 +3248,48 @@ public final class ScriptEngine {
         }
     }
 
+    private static func exportAttachments(_ rig: WEPuppetAnimator, _ ptr: UnsafeMutablePointer<Float>) {
+        let start = ptr + 8 * rig.boneCount + clipStride * rig.layerCount
+        for (i, attachment) in rig.attachments.enumerated() {
+            guard var matrix = rig.attachmentTransform(attachment) else { continue }
+            withUnsafeBytes(of: &matrix) { bytes in
+                UnsafeMutableRawPointer(start + i * 16).copyMemory(from: bytes.baseAddress!, byteCount: bytes.count)
+            }
+        }
+    }
+
     func prepareScriptBones(deltaTime: TimeInterval, overrides: [String: WESceneSettingValue]) {
-        guard hasAnimatedRigs else { return }
+        guard needsPoseRefresh else { return }
         withBoneLanes { rig, ptr in
+            // Read the last composed pose, including script-only rigs without clips.
+            Self.exportAttachments(rig, ptr)
             guard rig.layerCount > 0 else { return }
             for i in 0..<rig.layerCount {
-                let clip = ptr + 8 * rig.boneCount + 2 * i
+                let clip = ptr + 8 * rig.boneCount + Self.clipStride * i
+                switch clip[2] {
+                case 1: rig.controlLayer(i, .play)
+                case 2: rig.controlLayer(i, .pause)
+                case 3: rig.controlLayer(i, .stop)
+                case 4:
+                    rig.controlLayer(i, .stop)
+                    rig.controlLayer(i, .play)
+                default: break
+                }
+                clip[2] = 0
                 if clip[1] != 0 {
                     rig.setLayerBlend(i, clip[0])
                     clip[1] = 0
                 }
+                if clip[4] != 0 {
+                    rig.setLayerRate(i, clip[3])
+                    clip[4] = 0
+                }
+                if clip[5] >= 0 {
+                    rig.seekLayer(i, frame: clip[5])
+                    clip[5] = -1
+                }
                 clip[0] = rig.layerBlend(i, overrides: overrides)
+                clip[3] = rig.layerRate(i, overrides: overrides)
             }
             rig.prepareScriptPose(deltaTime: deltaTime, overrides: overrides)
             Self.exportPose(rig, ptr)

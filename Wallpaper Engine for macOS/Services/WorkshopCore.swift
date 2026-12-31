@@ -469,3 +469,81 @@ actor WorkshopAttributionStore {
         }
     }
 }
+
+// MARK: - Workshop command grammar (shared by the client and the running app)
+
+struct WorkshopCommand: Sendable {
+    enum Action: String { case list, open, apply, status }
+    enum Invalid: Error { case arguments }
+    let action: Action
+    private(set) var filters = WorkshopFilters()
+    private(set) var query = ""
+    private(set) var page = 1
+    private(set) var id: String?
+
+    static let help = """
+    Wallpaper Engine workshop list|open [--query TEXT] [--page N] [--type scene|video|all]
+      [--sort trend|recent|subscribed|updated|rated] [--days 1|7|30|90|180|365|all]
+      [--rating standard|everyone|questionable|mature|all] [--resolution "3840 x 2160"]
+      [--include TAG]... [--exclude TAG]...
+    Wallpaper Engine workshop apply ID_OR_STEAM_URL [--type scene|video]
+    Wallpaper Engine workshop status ID_OR_STEAM_URL
+    Defaults: Scene, trend over 7 days. --days is only valid for trend.
+    Sign in and remember your account in Workshop before downloading new items.
+    """
+    init(_ args: [String]) throws {
+        guard args.count <= 80, args.allSatisfy({ $0.utf8.count <= 1024 }),
+              let verb = args.first, let action = Action(rawValue: verb) else { throw Invalid.arguments }
+        self.action = action
+        var rest = args.dropFirst()
+        if action == .apply || action == .status {
+            guard let raw = rest.popFirst(), let id = WorkshopItem.parseID(raw) else { throw Invalid.arguments }
+            self.id = id
+        }
+        var seen = Set<String>()
+        func match(_ value: String, _ options: [String]) throws -> String {
+            guard let tag = options.first(where: { $0.caseInsensitiveCompare(value) == .orderedSame })
+            else { throw Invalid.arguments }
+            return tag
+        }
+        while let key = rest.popFirst() {
+            guard action != .status, action != .apply || key == "--type",
+                  let value = rest.popFirst(), !value.isEmpty,
+                  seen.insert(key).inserted || key == "--include" || key == "--exclude"
+            else { throw Invalid.arguments }
+            switch key {
+            case "--query":
+                guard value.count <= 180, !value.contains("://") else { throw Invalid.arguments }
+                query = value
+            case "--page":
+                guard let n = Int(value), (1...10000).contains(n) else { throw Invalid.arguments }
+                page = n
+            case "--days":
+                guard let n = value == "all" ? -1 : Int(value), WorkshopFilters.periods.contains(n)
+                else { throw Invalid.arguments }
+                filters.days = n
+            case "--sort":
+                let sorts = ["trend":"trend", "recent":"mostrecent", "updated":"lastupdated",
+                             "rated":"toprated", "subscribed":"totaluniquesubscribers"]
+                guard let sort = sorts[value] else { throw Invalid.arguments }
+                filters.sort = sort
+            case "--rating":
+                guard let rating = WorkshopAgeRating.allCases.first(where: {
+                    $0.rawValue.lowercased().split(separator: " ").first.map(String.init) == value
+                }) else { throw Invalid.arguments }
+                filters.rating = rating
+            case "--type":
+                if value == "all", action != .apply { filters.kind = "" }
+                else { filters.kind = try match(value, ["Scene","Video"]) }
+            case "--resolution":
+                filters.resolution = try match(value, WorkshopFilters.resolutions)
+            case "--include", "--exclude":
+                let tag = try match(value, WorkshopFilters.features + WorkshopFilters.genres)
+                guard !filters.included.contains(tag), !filters.excluded.contains(tag) else { throw Invalid.arguments }
+                filters.toggle(tag, excluding: key == "--exclude")
+            default: throw Invalid.arguments
+            }
+        }
+        guard filters.sort == "trend" || !seen.contains("--days") else { throw Invalid.arguments }
+    }
+}

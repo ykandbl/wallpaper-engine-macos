@@ -93,7 +93,8 @@ public final class ShaderTranspiler {
     /// Address-space and cross-stage interface fixes are deliberately applied
     /// after this boundary so cached source remains reusable by pair linking.
     private func loadMSL(_ request: Request) throws -> String {
-        let hash = sha256(request.glsl330Source + request.cacheKey + Self.pipelineVersion)
+        let lightingKey = request.glsl330Source.contains("PerformLighting_V1") ? lighting ?? "" : ""
+        let hash = sha256(request.glsl330Source + request.cacheKey + Self.pipelineVersion + lightingKey)
         let cachedMSLPath = cacheURL.appendingPathComponent("\(hash).msl")
         let shouldDump = Self.shouldDumpSources(for: request)
 
@@ -174,7 +175,10 @@ public final class ShaderTranspiler {
 
     // MARK: - Init
 
-    public init(device: MTLDevice, cacheURL: URL) {
+    private let lighting: String?
+
+    public init(device: MTLDevice, cacheURL: URL, lighting: String? = nil) {
+        self.lighting = lighting
         self.device = device
         self.cacheURL = cacheURL
     }
@@ -298,15 +302,22 @@ public final class ShaderTranspiler {
                          "--relaxed-errors", "--suppress-warnings",
                          "-S", stageFlag, "-o", tmpOutput.path, tmpInput.path]
         var (exitCode, stdout, stderr) = runProcess(toolPath, arguments: arguments)
-        if exitCode != 0, let retry = WPEShaderPreprocessor.compatibilityRetry(
-            glslSource, diagnostics: stdout + stderr
-        ) {
-            try retry.write(to: tmpInput, atomically: true, encoding: .utf8)
-            let second = runProcess(toolPath, arguments: arguments)
-            exitCode = second.0
+        // The compiler can stop at the first type error. Re-evaluate only
+        // the latest diagnostic, with a strict bound on extra tool launches.
+        var candidate = glslSource
+        var diagnostic = stdout + stderr
+        for _ in 0..<2 {
+            guard exitCode != 0, let retry = WPEShaderPreprocessor.compatibilityRetry(
+                candidate, diagnostics: diagnostic, lighting: lighting
+            ), retry != candidate else { break }
+            candidate = retry
+            try candidate.write(to: tmpInput, atomically: true, encoding: .utf8)
+            let next = runProcess(toolPath, arguments: arguments)
+            exitCode = next.0
             if exitCode != 0 {
-                stdout += "\nCompatibility retry:\n" + second.1
-                stderr += "\n" + second.2
+                diagnostic = next.1 + next.2
+                stdout += "\nCompatibility retry:\n" + next.1
+                stderr += "\n" + next.2
             }
         }
 

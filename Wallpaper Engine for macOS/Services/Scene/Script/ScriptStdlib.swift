@@ -109,6 +109,13 @@ enum ScriptStdlib {
         right() { return this.column(0); }
         up() { return this.column(1); }
         forward() { return this.column(2); }
+        transformDirection({x,y,z}) {
+          const m = this.m;
+          return new Vec3(m[0]*x + m[4]*y + m[8]*z,
+                          m[1]*x + m[5]*y + m[9]*z,
+                          m[2]*x + m[6]*y + m[10]*z);
+        }
+        transformPoint(v) { return this.transformDirection(v).add(this.translation()); }
       }
       const WEMath = {
         deg2rad: radians, rad2deg: 1/radians, mix: interpolate,

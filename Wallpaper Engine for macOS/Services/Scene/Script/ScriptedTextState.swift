@@ -131,6 +131,9 @@ struct ScenePropertyScriptKey: Hashable {
 }
 
 struct ScenePropertyScriptState {
+    var boundVisibility: WEVisibilityRule?
+    var lastBoundVisibility: Bool?
+    var followsPanelInput = false
     var readsRigControls = false
     let handle: ScriptLayerHandle
     let objectId: Int
@@ -270,10 +273,22 @@ extension WELoadedScene {
             ? objects.map(ScenePropertyScriptSource.init)
             : sceneObjects.map(ScenePropertyScriptSource.init)
         let hasPropertyScripts = propertySources.contains { !$0.scripts.isEmpty }
-        let auxiliarySources = Self.auxiliaryScriptSources(
+        var auxiliarySources = Self.auxiliaryScriptSources(
             from: sceneObjects,
             loadedObjects: objects
         )
+        if let world = perspective {
+            // One script owner per model/submesh, even when several parts have the same uniform.
+            for part in world.parts where !part.plane {
+                for key in part.constants.keys.sorted() {
+                    guard let descriptor = part.constants[key]?.scenePropertyScript else { continue }
+                    auxiliarySources.append(SceneAuxiliaryScriptSource(
+                        target: .materialConstant(objectId: part.object, passIndex: part.materialIndex, name: key),
+                        descriptor: descriptor
+                    ))
+                }
+            }
+        }
         guard !pendingScriptedTextStates.isEmpty
                 || hasPropertyScripts
                 || !auxiliarySources.isEmpty else {
@@ -291,8 +306,18 @@ extension WELoadedScene {
             propertySources.map { ($0.id, $0) },
             uniquingKeysWith: { _, newest in newest }
         )
+        let loadedByID = Dictionary(objects.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         engine.configureSceneLayers(
-            propertySources.map(Self.layerSeed(for:)),
+            propertySources.map { source in
+                var seed = Self.layerSeed(for: source)
+                if let layer = loadedByID[source.id], !layer.effects.isEmpty {
+                    seed["effects"] = layer.effects.map { effect in
+                        ["name": effect.scriptName ?? "", "visible": effect.visible,
+                         "materials": effect.passes.map { $0.constantValues.keys.sorted() }] as [String: Any]
+                    }
+                }
+                return seed
+            },
             canvasSize: canvasSize
         )
         if hasScriptedBones {
@@ -387,6 +412,9 @@ extension WELoadedScene {
                 )
                 propertyKeys.append(key)
                 propertyStates[key] = ScenePropertyScriptState(
+                    boundVisibility: property == .visible ? sceneObjects.first {
+                        $0.id == object.id && $0.visibleUserPropertyName != nil
+                    }?.visibilityRule : nil,
                     readsRigControls: hasScriptedBones && descriptor.scriptProperties.isEmpty
                         && descriptor.source.contains("applyUserProperties")
                         && ScriptTransformer.boneAPINames.contains(where: { descriptor.source.contains($0) }),
@@ -509,6 +537,28 @@ extension WELoadedScene {
         }
         for key in scriptedPropertyKeys {
             guard let state = scriptedPropertyStates[key] else { continue }
+            // A user binding and a script can coexist on the same property.
+            // Only reseed on an actual change, not when moving an unrelated slider.
+            var visibility: Bool?
+            if let rule = state.boundVisibility, let name = rule.userPropertyName,
+               overrides[name] != nil || state.lastBoundVisibility != nil {
+                let value = rule.resolve(overrides: overrides)
+                if value != state.lastBoundVisibility {
+                    visibility = value
+                    scriptedPropertyStates[key]?.lastBoundVisibility = value
+                    scriptedPropertyStates[key]?.currentValue = .bool(value)
+                }
+            }
+            // A first-frame cross-layer write can shadow later script output.
+            // Only transfer ownership for actual panel bindings. Controllers
+            // that animate unrelated layers keep their existing precedence.
+            if !state.followsPanelInput && (visibility != nil || state.scriptProperties.values.contains {
+                guard let name = $0.userPropertyReference?.name else { return false }
+                return overrides[name] != nil
+            }) {
+                scriptedPropertyStates[key]?.followsPanelInput = true
+                scriptedLayerValues.removeValue(forKey: key)
+            }
             // A rig controller may consume wallpaper controls directly, without
             // local script-property bindings. Keep explicit bindings isolated.
             let values = state.readsRigControls
@@ -519,7 +569,8 @@ extension WELoadedScene {
                 values: Self.resolvedScriptProperties(
                     values,
                     overrides: overrides
-                )
+                ),
+                visibility: visibility
             )
         }
         for key in auxiliaryScriptKeys {
@@ -817,7 +868,10 @@ extension WELoadedScene {
         passIndex: Int
     ) -> [String: WESceneSettingValue] {
         let effectiveObjectID = clonedObjectTemplateIDs[objectId] ?? objectId
-        var values: [String: WESceneSettingValue] = [:]
+        var values = scriptEffectWrites[objectId]?[effectIndex] ?? [:]
+        if let overrides = scriptPassWrites[objectId]?[effectIndex]?[passIndex] {
+            values.merge(overrides) { _, pass in pass }
+        }
         for key in auxiliaryScriptKeys {
             guard case .effectConstant(
                 let candidateObjectID,
@@ -1156,12 +1210,13 @@ extension WELoadedScene {
                     requiresRuntimeObjectRefreshEachFrame = true
                 }
                 let key = ScenePropertyScriptKey(objectId: objectID, property: property)
-                // A first-frame write can be drained before the batch starts
-                // acknowledging its own writes. Keep one owner for material inputs:
-                // a later cross-layer write wins this frame, and the next
-                // successful script result must be able to replace it.
-                if (property == .color || property == .alpha),
-                   scriptedPropertyStates[key] != nil {
+                // Drain into the script's own state when it exists. A separate
+                // permanent override would mask later batch updates (e.g. an
+                // origin slider would move in JavaScript but not on screen).
+                if let owner = scriptedPropertyStates[key],
+                   property == .alpha || property == .color || owner.followsPanelInput
+                    || (property == .angles && perspective != nil
+                        && sceneObjectsByID[objectID]?.extras["model"] != nil) {
                     scriptedPropertyStates[key]?.currentValue = value
                 } else {
                     scriptedLayerValues[key] = value

@@ -62,6 +62,21 @@ Aurora/
 
 </details>
 
+### 在终端使用创意工坊
+
+先在应用的**创意工坊**登录并记住账号，即可从终端下载新壁纸。把 `WORKSHOP_ID` 设为作品 ID 或 Steam 作品链接。
+
+```sh
+we="/Applications/Wallpaper Engine.app/Contents/MacOS/Wallpaper Engine"
+"$we" workshop open --days 1
+"$we" workshop list --days 7 --include "Audio responsive"
+"$we" workshop list --sort recent --page 2
+"$we" workshop apply "$WORKSHOP_ID"
+"$we" workshop status "$WORKSHOP_ID"
+```
+
+默认显示本周热门**场景壁纸**。`--days` 指定热门榜的时间范围，其他排序可选最新发布（`recent`）、最近更新（`updated`）、订阅最多（`subscribed`）或评分最高（`rated`）。视频壁纸加 `--type video`。命令返回 JSON；应用场景时会等到首帧显示，`status` 可查询这张壁纸的实时渲染诊断。更多筛选项见 `workshop --help`。
+
 <a id="assets"></a>
 ## 哪些壁纸需要 Windows 版的 assets？
 

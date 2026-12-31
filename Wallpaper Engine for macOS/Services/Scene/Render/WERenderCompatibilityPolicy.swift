@@ -251,7 +251,54 @@ enum WEParallaxTransformPolicy {
     }
 }
 
+/// A cutout uses image-space UVs even when the block-compressed mip is
+/// padded on the right/bottom. Encoded images and atlases have their own UVs.
+struct WEImageContentRect: Equatable {
+    let size: SIMD2<Float>
+    let uvMax: SIMD2<Float>
+
+    init?(_ image: WETextureImage) {
+        guard image.format == .dxt5, image.freeImageFormat == .unknown,
+              !image.isVideo, image.spritesheet == nil, image.spriteTimeline == nil,
+              let mip = image.mipmaps.first,
+              mip.width == image.textureWidth, mip.height == image.textureHeight,
+              image.imageWidth > 0, image.imageHeight > 0,
+              image.imageWidth <= mip.width, image.imageHeight <= mip.height,
+              image.imageWidth < mip.width || image.imageHeight < mip.height else { return nil }
+        size = SIMD2(Float(image.imageWidth), Float(image.imageHeight))
+        uvMax = size / SIMD2(Float(mip.width), Float(mip.height))
+    }
+}
+
 enum WEPassthroughLayerRenderPolicy {
+    /// Keep paint order intact. Only flatten a complete, uninterrupted run of
+    /// supported images following its transparent parent. Null nodes need not
+    /// draw; particles, nested compositions and interleaved siblings are barriers.
+    static func imageGroups(
+        order: [Int], parents: [Int: Int], containers: Set<Int>, supported: Set<Int>
+    ) -> [Int: [Int]] {
+        guard !containers.isEmpty, Set(order).count == order.count else { return [:] }
+        var runs: [Int: [Int]] = [:]
+        var invalid = Set<Int>()
+        var last: Int?
+        for id in order {
+            var node = id
+            var seen = Set<Int>()
+            while let parent = parents[node], seen.insert(node).inserted {
+                if containers.contains(parent) {
+                    if !supported.contains(id) || last != (runs[parent]?.last ?? parent) {
+                        invalid.insert(parent)
+                    }
+                    runs[parent, default: []].append(id)
+                    break
+                }
+                node = parent
+            }
+            last = id
+        }
+        return runs.filter { !invalid.contains($0.key) }
+    }
+
     static let legacyCompositionModelPath = "models/util/composelayer.json"
 
     /// Wallpaper Engine normally stores this switch as a top-level scene
@@ -387,6 +434,28 @@ enum WEPendingFullFrameClearPolicy {
             && materialHasUniformSamplerCertificate
             && materialRuntimeTargetNames == [fullFrameTargetName]
             && effectRuntimeTargetNames.isEmpty
+    }
+}
+
+enum WEScriptSkinPolicy {
+    // Ordinary weighted skinning works on the CPU. A vertex program that
+    // extracts a whole matrix can also use its translation as animation data
+    // (e.g. the lifetime of each sprite), which a deformed position loses.
+    static func readsBoneChannels(_ source: String) -> Bool {
+        guard source.contains("SKINNING"), source.contains("mat4x3") else { return false }
+        return source.range(of: #"g_Bones\s*\[(?!\s*(?:a_BlendIndices\b|BONECOUNT\b))"#,
+                            options: .regularExpression) != nil
+            || source.range(of: #"\bmat4x3\s+\w+\s*=\s*g_Bones\s*\[\s*a_BlendIndices\.[xyzw]\s*\]\s*;"#,
+                            options: .regularExpression) != nil
+    }
+}
+
+enum WESharedCompositePolicy {
+    // Only this simple chain is known to contain premultiplied additive RGB.
+    // Effect targets and multi-pass outputs can have different alpha semantics.
+    static func isAdditive(hasEffectLayer: Bool, passCount: Int,
+                           objectBlend: WEBlendMode, materialBlend: WEBlendMode?) -> Bool {
+        !hasEffectLayer && passCount == 1 && objectBlend == .additive && materialBlend == .additive
     }
 }
 

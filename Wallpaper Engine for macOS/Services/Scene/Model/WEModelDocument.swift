@@ -18,6 +18,8 @@ public struct WEModelDocument: Codable, Equatable, Sendable {
     public var material: String
     /// Whether the model auto-sizes to the texture dimensions.
     public var autosize: Bool?
+    /// Present on cutouts exported from a larger source canvas.
+    public var cropoffset: WESceneSettingValue?
     /// Whether this is a fullscreen layer (skips parallax displacement).
     /// Mirrors Almamu/linux-wallpaperengine/src/WallpaperEngine/Data/Model/Model.h:18.
     public var fullscreen: Bool?

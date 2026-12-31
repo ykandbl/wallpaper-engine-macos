@@ -123,7 +123,10 @@ public final class SceneLoader {
 
         // 4. Create shader transpiler
         let cacheURL = Self.shaderCacheURL()
-        let transpiler = ShaderTranspiler(device: device, cacheURL: cacheURL)
+        let transpiler = ShaderTranspiler(
+            device: device, cacheURL: cacheURL,
+            lighting: WPEShaderPreprocessor.pointLighting(in: scene)
+        )
 
         // 4.5 Parent origin accumulation pass.
         // Mirrors Almamu/linux-wallpaperengine/src/WallpaperEngine/Render/Objects/CImage.cpp:36-39
@@ -132,7 +135,25 @@ public final class SceneLoader {
         // THIS SHOULD BE ENOUGH` note. Applied here at data-load time so
         // the renderer remains hierarchy-unaware.
         // §4.4 (data-layer accumulation) + §5 Algorithm 1.
-        let resolved = SceneObjectParentResolver.resolve(objects: scene.objects)
+        let scriptModels = sceneData.range(of: Data("createModelData".utf8)) != nil
+        var sceneObjects = scene.objects
+        do {
+            // The built-in fullscreen filter has no authored quad. Supply the
+            // same geometry to initial loading and later script hierarchy rebuilds.
+            let extent = SIMD2<Float>(Float(projection.width), Float(projection.height))
+            for i in sceneObjects.indices where sceneObjects[i].size == .zero
+                && sceneObjects[i].image?.lowercased() == "models/util/fullscreenlayer.json" {
+                if !scriptModels {
+                    guard let effects = sceneObjects[i].effects, effects.count == 1,
+                          let file = effects[0].file, let data = try? resolver.read(file),
+                          let filter = try? JSONDecoder().decode(WEEffectDocument.self, from: data),
+                          filter.supportsLocalBlur(fullscreenInput: true) || filter.isDirectFilter else { continue }
+                }
+                sceneObjects[i].size = extent
+                sceneObjects[i].origin = SIMD3(extent.x / 2, extent.y / 2, sceneObjects[i].origin.z)
+            }
+        }
+        let resolved = SceneObjectParentResolver.resolve(objects: sceneObjects)
         let resolvedObjects = resolved.objects
         let resolvedModelMatricesByID = resolved.modelMatricesByID
         // Transform and visibility ancestry are deliberately resolved by
@@ -149,7 +170,13 @@ public final class SceneLoader {
         let scriptedBones = ScriptTransformer.boneAPINames.contains {
             sceneData.range(of: Data($0.utf8)) != nil
         }
+        let cutoutAnchors = SceneObjectParentResolver.cutoutAnchors(in: sceneObjects)
         let imageObjects = resolvedObjects.filter { $0.image != nil }
+        let compositeSources = WEEffectDocument.compositeSourceIDs(in: imageObjects) { file in
+            guard let data = try? resolver.read(file),
+                  let graph = try? JSONDecoder().decode(WEEffectDocument.self, from: data) else { return false }
+            return graph.supportsRetainedComposite
+        }
         let total = imageObjects.count
         var loadedObjects: [WELoadedObject] = []
 
@@ -168,7 +195,7 @@ public final class SceneLoader {
             // for full diagnostic data.
             let effectiveVisibility = effectiveVisibilityByID[obj.id]
                 ?? WEEffectiveVisibility(rules: [obj.visibilityRule])
-            if !scriptedBones && Self.shouldSkipImageObjectLoad(
+            if !compositeSources.contains(obj.id) && !scriptedBones && !scriptModels && Self.shouldSkipImageObjectLoad(
                 obj,
                 effectiveVisibility: effectiveVisibility
             ) {
@@ -184,6 +211,7 @@ public final class SceneLoader {
                     fallbackPipeline: fallbackPipeline, logger: logger,
                     effectiveVisibility: effectiveVisibility,
                     scriptedBones: scriptedBones,
+                    attachedCutout: cutoutAnchors[obj.id] != nil,
                     resolvedModelMatrix: resolvedModelMatricesByID[obj.id]
                 )
                 loadedObjects.append(loaded)
@@ -295,7 +323,7 @@ public final class SceneLoader {
             nearz: scene.general.nearz,
             farz: scene.general.farz,
             objects: sortedObjects,
-            sceneObjects: scene.objects,
+            sceneObjects: sceneObjects,
             particleSystems: particleSystems,
             renderOrder: renderOrder,
             particleStats: particleStats,
@@ -303,11 +331,57 @@ public final class SceneLoader {
             generalSettings: scene.general.extras
         )
         loadedScene.diagnostics = diagnostics
+        loadedScene.compositeSources = compositeSources
+        if scene.general.orthogonalprojection == nil, scene.objects.contains(where: {
+            $0.extras["model"]?.resolvedStringValue?.lowercased().hasSuffix(".mdl") == true
+        }) {
+            do {
+                loadedScene.perspective = try ScenePerspectivePass(
+                    scene: scene, device: device, resolver: resolver,
+                    downsample: textureDownsampleFactor, diagnostics: diagnostics
+                )
+            } catch {
+                diagnostics.record(.material)
+            }
+        }
         loadedScene.soundDescriptors = soundDescriptors
         loadedScene.contentReader = reader
         loadedScene.pendingScriptedTextStates = pendingScriptedTextStates
         loadedScene.textureDownsampleFactor = textureDownsampleFactor
         loadedScene.particleQualityMultiplier = Self.qualityMultiplier(for: qualityConfig.particleQuality)
+        loadedScene.usesScriptModels = scriptModels
+        var meshMaterials: [String: [WELoadedMaterialPass]] = [:]
+        loadedScene.dynamicModelLoader = { [self] obj, stride in
+            guard let path = obj.image, path.hasPrefix("materials/"), path.hasSuffix(".json"),
+                  !path.contains(".."), !path.contains("\\"), stride == 8 || stride == 12 else {
+                throw SceneRendererError.sceneParseError("Invalid model material or vertex stream")
+            }
+            let key = "\(stride):" + path
+            if meshMaterials[key] == nil {
+                let document = try JSONDecoder().decode(WEMaterialDocument.self, from: resolver.read(path))
+                meshMaterials[key] = try document.passes.map {
+                    try self.loadSingleMaterialPass(pass: $0, resolver: resolver, device: device,
+                        transpiler: transpiler, logger: logger, meshStride: stride)
+                }
+            }
+            guard let passes = meshMaterials[key], let first = passes.first else {
+                throw SceneRendererError.sceneParseError("Empty model material")
+            }
+            let (vb, ib) = self.makeQuadBuffers(device: device, obj: obj, projection: projection)
+            let model = WELoadedObject(id: obj.id, name: obj.name,
+                modelMatrix: WESceneTransform.modelMatrix(origin: obj.origin, scale: obj.scale, angles: obj.angles),
+                baseOrigin: obj.origin, baseScale: obj.scale, baseAngles: obj.angles,
+                vertexBuffer: vb, indexBuffer: ib, materialIndexCount: 0,
+                alpha: obj.alpha, visible: obj.visible, layerWidth: obj.size.x, objectSize: obj.size,
+                color: obj.color, materialPasses: passes, blendMode: first.blendMode)
+            model.scriptMeshStride = stride
+            return model
+        }
+        loadedScene.dynamicTextLoader = { [self] obj in
+            try self.loadTextObject(obj, resolver: resolver, device: device, projection: projection,
+                textPipeline: textPipeline, logger: logger,
+                effectiveVisibility: WEEffectiveVisibility(rules: [obj.visibilityRule])).0
+        }
         loadedScene.dynamicImageObjectLoader = { [self] dynamicObj in
             try self.loadImageObject(
                 dynamicObj,
@@ -356,6 +430,7 @@ public final class SceneLoader {
         logger: Logger,
         effectiveVisibility: WEEffectiveVisibility,
         scriptedBones: Bool,
+        attachedCutout: Bool = false,
         resolvedModelMatrix: simd_float4x4? = nil
     ) throws -> WELoadedObject {
         logger.info("[ObjVisibleDiag] (loader) id=\(obj.id, privacy: .public) name=\"\(obj.name ?? "", privacy: .private)\" visible=\(obj.visible, privacy: .public)")
@@ -539,7 +614,7 @@ public final class SceneLoader {
                 guard vertexSource.contains("g_BonesAlpha"),
                       let fragment = try? resolver.read("shaders/\(pass.shader).frag"),
                       String(decoding: fragment, as: UTF8.self).contains("SKINNING_ALPHA") else { continue }
-            } else if !Self.readsBoneChannels(vertexSource) {
+            } else if !WEScriptSkinPolicy.readsBoneChannels(vertexSource) {
                 break
             }
             var combos = materialComboOverrides
@@ -681,12 +756,39 @@ public final class SceneLoader {
         // 6. Blend mode from first material pass
         let blendMode = WEBlendMode(from: material.passes[0].blending)
 
+        // Only the material samples the padded TEX. Effect intermediates
+        // and the final composite cover the full, unpadded object rectangle.
+        if attachedCutout, model.autosize == true, model.cropoffset != nil, model.fullscreen != true,
+           !isPassthroughLayer, materialPasses.count == 1,
+           let pass = materialPasses.first, pass.shader == "genericimage4",
+           let rect = pass.contentRect, rect.size == obj.size,
+           puppetClippingMasks.isEmpty, pass.runtimeRenderTargetSlots.isEmpty {
+            if vertexBuffer === effectCompositeVertexBuffer {
+                vertexBuffer = device.makeBuffer(
+                    bytes: vertexBuffer.contents(), length: vertexBuffer.length, options: .storageModeShared
+                ) ?? vertexBuffer
+            }
+            // Animated CPU meshes rotate through three copies of the same UVs.
+            if vertexBuffer !== effectCompositeVertexBuffer {
+                for buffer in puppetVertexBuffers.isEmpty ? [vertexBuffer] : puppetVertexBuffers {
+                    let values = buffer.contents().assumingMemoryBound(to: Float.self)
+                    let stride = 9
+                    for i in 0..<(buffer.length / (stride * MemoryLayout<Float>.stride)) {
+                        for offset in [3, 5] {
+                            values[i * stride + offset] *= rect.uvMax.x
+                            values[i * stride + offset + 1] *= rect.uvMax.y
+                        }
+                    }
+                }
+            }
+        }
 
         // 7. Load effects (only if material passes succeeded)
         var loadedEffects: [WELoadedEffect] = []
         if !useFallback, let sceneEffects = obj.effects, !sceneEffects.isEmpty {
             loadedEffects = loadEffects(
-                sceneEffects: sceneEffects, resolver: resolver, device: device,
+                sceneEffects: sceneEffects, fullscreenInput: fullscreen && isPassthroughLayer,
+                resolver: resolver, device: device,
                 transpiler: transpiler, logger: logger
             )
             for eff in loadedEffects {
@@ -1220,7 +1322,8 @@ public final class SceneLoader {
         logger: Logger,
         comboOverrides: [String: Int] = [:],
         blendModeOverride: WEBlendMode? = nil,
-        bindSkinAttributes: Bool = false
+        bindSkinAttributes: Bool = false,
+        meshStride: Int = 0
     ) throws -> WELoadedMaterialPass {
         // 1. Load shader source
         let vertPath = "shaders/\(pass.shader).vert"
@@ -1342,7 +1445,7 @@ public final class SceneLoader {
 
         // Vertex descriptor for WE shaders: a_Position(float3) + a_TexCoord(float2) + a_TexCoordVec4(float4)
         // Use buffer index 30 to avoid conflict with spirv-cross uniform buffers (0-10)
-        let vertexDesc = MTLVertexDescriptor()
+        var vertexDesc = MTLVertexDescriptor()
         vertexDesc.attributes[0].format = .float3
         vertexDesc.attributes[0].offset = 0
         vertexDesc.attributes[0].bufferIndex = 30
@@ -1354,7 +1457,21 @@ public final class SceneLoader {
         vertexDesc.attributes[2].bufferIndex = 30
         vertexDesc.layouts[30].stride = 36
         vertexDesc.layouts[30].stepFunction = .perVertex
-        if bindSkinAttributes {
+        if meshStride != 0 {
+            vertexDesc = MTLVertexDescriptor()
+            for input in vertFunc.vertexAttributes ?? [] where input.isActive {
+                let attribute = vertexDesc.attributes[input.attributeIndex]!
+                attribute.bufferIndex = 30
+                switch input.name {
+                case "a_Position": attribute.format = .float3; attribute.offset = 0
+                case "a_Normal": attribute.format = .float3; attribute.offset = 12
+                case "a_TexCoord": attribute.format = .float2; attribute.offset = 24
+                case "a_Color" where meshStride == 12: attribute.format = .float4; attribute.offset = 32
+                default: throw SceneRendererError.metalError("Unsupported model vertex input: " + input.name)
+                }
+            }
+            vertexDesc.layouts[30].stride = meshStride * MemoryLayout<Float>.stride
+        } else if bindSkinAttributes {
             // Declaration order varies across authors. Use the linked Metal
             // attribute locations instead of assuming a_Position is first.
             let attributes = vertFunc.vertexAttributes ?? []
@@ -1430,11 +1547,13 @@ public final class SceneLoader {
                 vertex: Self.sha256Hex(Data(vertOutput.glsl330.utf8)),
                 fragment: Self.sha256Hex(Data(fragOutput.glsl330.utf8))
             )
+        var contentRect: WEImageContentRect?
         let initialTextureLoad = loadPassTexturesWithMetadata(
             prefilteredTextures,
             resolver: resolver,
             device: device,
             logger: logger,
+            captureContentRect: { contentRect = $0 },
             captureSupport: inspect ? { support = $0 } : nil
         )
         var textures = initialTextureLoad.textures
@@ -1552,6 +1671,7 @@ public final class SceneLoader {
                     fragmentSHA256: fragmentSourceSHA256
                 )
         )
+        result.contentRect = contentRect
         if let support, let initial = initialTextureLoad.textures.first ?? nil,
            let bound = textures.first ?? nil, initial === bound,
            runtimeRenderTargetSlots.isEmpty, videoTexturesBySlot.isEmpty,
@@ -1566,6 +1686,7 @@ public final class SceneLoader {
 
     private func loadEffects(
         sceneEffects: [WESceneEffect],
+        fullscreenInput: Bool,
         resolver: AssetResolver,
         device: MTLDevice,
         transpiler: ShaderTranspiler,
@@ -1580,7 +1701,7 @@ public final class SceneLoader {
 
             do {
                 let loaded = try loadSingleEffect(
-                    sceneEffect: sceneEffect, effectFile: effectFile,
+                    sceneEffect: sceneEffect, effectFile: effectFile, fullscreenInput: fullscreenInput,
                     resolver: resolver, device: device,
                     transpiler: transpiler, logger: logger
                 )
@@ -1605,6 +1726,7 @@ public final class SceneLoader {
     private func loadSingleEffect(
         sceneEffect: WESceneEffect,
         effectFile: String,
+        fullscreenInput: Bool,
         resolver: AssetResolver,
         device: MTLDevice,
         transpiler: ShaderTranspiler,
@@ -1613,6 +1735,7 @@ public final class SceneLoader {
         // 1. Load effect document
         let effectData = try resolver.read(effectFile)
         let effectDoc = try JSONDecoder().decode(WEEffectDocument.self, from: effectData)
+        let retained = effectDoc.supportsRetainedComposite
 
         logger.info("[EffectLoad] effect='\(sceneEffect.name ?? effectFile, privacy: .private)' file='\(effectFile, privacy: .public)' docPassCount=\(effectDoc.passes?.count ?? 0, privacy: .public)")
 
@@ -1642,8 +1765,9 @@ public final class SceneLoader {
                         sceneEffectPass: sceneEffect.passes?[safe: materialPassIdx],
                         resolver: resolver, device: device,
                         transpiler: transpiler, logger: logger,
-                        outputFormat: effectDoc.fbos?.first(where: { $0.name == effectPass.target })?.isSignedRG == true
-                            ? .rg16Float : .bgra8Unorm,
+                        outputFormat: Self.effectTargetFormat(
+                            effectDoc.fbos?.first(where: { $0.name == effectPass.target }), retained: retained
+                        ),
                         effectPassTarget: effectPass.target,
                         effectPassBind: effectPass.bind?.map { (name: $0.name, index: $0.index) } ?? []
                     )
@@ -1661,6 +1785,13 @@ public final class SceneLoader {
         }
 
         logger.info("[EffectLoad] effect='\(sceneEffect.name ?? effectFile, privacy: .private)' loadedPasses=\(loadedPasses.count, privacy: .public)")
+
+        // A partial filter cannot reconstruct its input. Do not composite
+        // a fullscreen copy or run the remaining passes against missing data.
+        let localBlur = effectDoc.supportsLocalBlur(fullscreenInput: fullscreenInput)
+        if localBlur && loadedPasses.count != effectDoc.passes?.count {
+            return WELoadedEffect(effectId: sceneEffect.id, passes: [], scriptName: sceneEffect.name)
+        }
 
         // Build runtime fbo declarations from effect.json `fbos` array.
         // Mirrors catsout/wallpaper-scene-renderer/src/wpscene/WPImageObject.h:39-40.
@@ -1680,6 +1811,11 @@ public final class SceneLoader {
             fbos: loadedFbos,
             supportsSignedFeedback: effectDoc.supportsSignedFeedback
                 && loadedPasses.count == effectDoc.passes?.count,
+            supportsScreenCache: effectDoc.supportsScreenCache
+                && loadedPasses.count == effectDoc.passes?.count,
+            supportsRetainedComposite: retained && loadedPasses.count == effectDoc.passes?.count,
+            supportsLocalBlur: localBlur,
+            scriptName: sceneEffect.name,
             // scene-user-property-visible-binding-fix Phase 1 — Commit 1
             // HONEST FLAG paired with WESceneObject.visibleUserPropertyName.
             // Forwards the user-property name retained at WESceneEffect
@@ -2345,6 +2481,7 @@ public final class SceneLoader {
         logger: Logger,
         rg88VectorFieldSlots: Set<Int> = [],
         r8OpacityMaskSlots: Set<Int> = [],
+        captureContentRect: ((WEImageContentRect) -> Void)? = nil,
         captureSupport: ((WETexturePixelBounds) -> Void)? = nil
     ) -> (
         textures: [MTLTexture?],
@@ -2388,7 +2525,12 @@ public final class SceneLoader {
                     )
                 textures.append(texture)
                 spritesheets.append(decoded.spritesheet)
-                if slot == 0 { spriteTimeline = decoded.spriteTimeline }
+                if slot == 0 {
+                    spriteTimeline = decoded.spriteTimeline
+                    if texture != nil, let captureContentRect, let rect = WEImageContentRect(decoded) {
+                        captureContentRect(rect)
+                    }
+                }
                 flags.append(decoded.flags)
                 if let videoPlayer {
                     videoTexturesBySlot[slot] = videoPlayer
@@ -2587,13 +2729,6 @@ public final class SceneLoader {
         return (vb, ib)
     }
 
-    private static func readsBoneChannels(_ source: String) -> Bool {
-        // Ordinary a_BlendIndices reads are already handled by CPU skinning.
-        source.contains("SKINNING") && source.contains("mat4x3") &&
-            source.range(of: #"g_Bones\s*\[(?!\s*(?:a_BlendIndices\b|BONECOUNT\b))"#,
-                         options: .regularExpression) != nil
-    }
-
     private static func makeSkinInput(mesh: WEPuppetStaticMesh, device: MTLDevice) -> MTLBuffer? {
         guard let rig = mesh.rig, !mesh.vertices.isEmpty,
               let buffer = device.makeBuffer(length: mesh.vertices.count * 52, options: .storageModeShared)
@@ -2723,6 +2858,12 @@ public final class SceneLoader {
         let visibility = effectiveVisibility
             ?? WEEffectiveVisibility(rules: [obj.visibilityRule])
         return visibility.isPermanentlyHidden
+    }
+
+    static func effectTargetFormat(_ fbo: WEEffectFbo?, retained: Bool) -> MTLPixelFormat {
+        if fbo?.isSignedRG == true { return .rg16Float }
+        if retained, fbo?.format == "rgba16161616f" { return .rgba16Float }
+        return .bgra8Unorm
     }
 
     // MARK: - Camera Parallax Parsing
@@ -2953,4 +3094,489 @@ private extension Array {
     subscript(safe index: Int) -> Element? {
         indices.contains(index) ? self[index] : nil
     }
+}
+
+// Static scene inputs belong to the loader, not the standalone shader toolchain.
+extension WPEShaderPreprocessor {
+    /// The editor generates this function per scene. Use the material's own
+    /// BRDF for static, unshadowed point lights. Never interpolate script text.
+    static func pointLighting(in scene: WEScene) -> String? {
+        let lights = scene.objects.filter { $0.extras["light"] != nil && $0.visible }
+        guard (1...8).contains(lights.count) else { return nil }
+        func vector(_ v: SIMD3<Float>) -> String? {
+            guard v.x.isFinite, v.y.isFinite, v.z.isFinite else { return nil }
+            return "vec3(\(v.x), \(v.y), \(v.z))"
+        }
+        guard let ambient = vector(scene.general.ambientcolor) else { return nil }
+        var lines = ["#define g_LightAmbientColor \(ambient)",
+                     "vec3 PerformLighting_V1(vec3 p, vec3 a, vec3 n, vec3 v, vec3 tint, vec3 f, float r, float m) {",
+                     "    vec3 sum = vec3(0.0);"]
+        for light in lights {
+            guard light.extras["light"] == .string("lpoint"), light.parent == nil,
+                  light.extras["castshadow"] != .bool(true),
+                  let pos = vector(light.origin),
+                  let radius = light.extras["radius"]?.asFloat(), radius.isFinite, radius > 0,
+                  let exponent = light.extras["exponent"]?.asFloat(), exponent.isFinite, exponent >= 0,
+                  let intensity = light.extras["intensity"]?.asFloat(), intensity >= 0,
+                  let rgb = vector(light.color * intensity) else { return nil }
+            lines.append("    if (distance(\(pos), p) > 0.0001) sum += ComputePBRLightShadow(" +
+                         "n, \(pos) - p, v, a, \(rgb), \(radius), \(exponent), tint, f, r, m, 1.0);")
+        }
+        return (lines + ["    return sum;", "}", ""]).joined(separator: "\n")
+    }
+}
+
+// Perspective background pass for static, textured scene models. The screen
+// filter chain consumes this color attachment, not a projected 2D placeholder.
+final class ScenePerspectivePass {
+    struct Part {
+        let object: Int
+        let fallback: simd_float4x4
+        let visible: Bool
+        let vertices: MTLBuffer
+        let indices: MTLBuffer
+        let count: Int
+        let texture: MTLTexture
+        let plane: Bool
+        let materialIndex: Int
+        let constants: [String: WESceneSettingValue]
+        let masks: MTLTexture?
+    }
+    let parts: [Part]
+    let worldImages: Set<Int>
+    private let pipeline: MTLRenderPipelineState
+    private let depthState: MTLDepthStencilState
+    private var depth: MTLTexture?
+    private let view: simd_float4x4
+    private let focal: Float
+    private let near: Float
+    private let far: Float
+    private let lighting: SIMD4<Float>
+    private let bloom: PerspectiveBloom?
+    @MainActor func compositeGlow(cmd: MTLCommandBuffer, target: MTLTexture, pool: WEFBOProvider,
+                       overrides: [String: WESceneSettingValue]) -> Bool {
+        bloom?.encode(cmd, target: target, pool: pool, overrides: overrides) ?? true
+    }
+    private let eye: SIMD3<Float>
+    private let lightObjects: [WESceneObject]
+    private let fogRange: SIMD4<Float>
+    private let fogColor: SIMD3<Float>
+    private struct Spot {
+        var positionRadius: SIMD4<Float>
+        var directionExponent: SIMD4<Float>
+        var colorIntensity: SIMD4<Float>
+        var cones: SIMD4<Float>
+    }
+    private struct Environment {
+        var eyeAndCount: SIMD4<Float>
+        var fogRange: SIMD4<Float>
+        var fogColor: SIMD4<Float>
+    }
+
+    init(scene: WEScene, device: MTLDevice, resolver: AssetResolver,
+         downsample: Float, diagnostics: SceneDiagnostics) throws {
+        var c = scene.camera
+        var fieldOfView = scene.general.fov
+        if let camera = scene.objects.first(where: { $0.extras["camera"]?.resolvedStringValue == "default" }) {
+            let a = camera.angles
+            let forward = SIMD3<Float>(sin(a.y) * cos(a.x), sin(a.x), -cos(a.y) * cos(a.x))
+            c = WESceneCamera(eye: camera.origin, center: camera.origin + forward, up: SIMD3(0,1,0))
+            if let f = camera.extras["fov"]?.resolvedDoubleValue { fieldOfView = Float(f) }
+        }
+        let z = simd_normalize(c.eye - c.center)
+        let x = simd_normalize(simd_cross(c.up, z))
+        let y = simd_cross(z, x)
+        let g = scene.general
+        guard x.x.isFinite, y.x.isFinite, z.x.isFinite,
+              g.nearz > 0, g.farz > g.nearz, g.farz.isFinite, (1...175).contains(fieldOfView)
+        else { throw SceneRendererError.sceneParseError("Perspective camera") }
+        view = simd_float4x4(columns: (
+            SIMD4(x.x, y.x, z.x, 0), SIMD4(x.y, y.y, z.y, 0),
+            SIMD4(x.z, y.z, z.z, 0), SIMD4(-simd_dot(x, c.eye), -simd_dot(y, c.eye), -simd_dot(z, c.eye), 1)
+        ))
+        near = g.nearz
+        far = g.farz
+        focal = 1 / tan(fieldOfView * Float.pi / 360)
+        lighting = SIMD4(g.ambientcolor, 1)
+        eye = c.eye
+        if g.bloom && g.extras["hdr"]?.resolvedBoolValue != true {
+            do { bloom = try PerspectiveBloom(device: device, settings: g.extras) }
+            catch {
+                bloom = nil
+                diagnostics.record(.effect)
+            }
+        } else {
+            bloom = nil
+        }
+        lightObjects = Array(scene.objects.lazy.filter {
+            $0.extras["light"]?.resolvedStringValue == "lspot"
+        }.prefix(16))
+        func fogValue(_ key: String, _ fallback: Float) -> Float {
+            let v = Float(g.extras[key]?.resolvedDoubleValue ?? Double(fallback))
+            return v.isFinite ? v : fallback
+        }
+        if g.extras["fogdistance"]?.resolvedBoolValue == true {
+            let start = fogValue("fogdistancestart", 0)
+            let end = fogValue("fogdistanceend", g.farz)
+            fogRange = SIMD4(start, max(end - start, 0.001), fogValue("fogdistancestartdensity", 0),
+                             fogValue("fogdistanceenddensity", 1))
+        } else {
+            fogRange = SIMD4(0, 1, 0, 0)
+        }
+        fogColor = g.extras["fogdistancecolor"]?.resolvedVector3Value ?? .zero
+
+        let lib = try device.makeLibrary(source: Self.source, options: nil)
+        let d = MTLRenderPipelineDescriptor()
+        d.vertexFunction = lib.makeFunction(name: "worldVertex")
+        d.fragmentFunction = lib.makeFunction(name: "worldFragment")
+        d.depthAttachmentPixelFormat = .depth32Float
+        let color = d.colorAttachments[0]!
+        color.pixelFormat = .bgra8Unorm
+        color.isBlendingEnabled = true
+        color.sourceRGBBlendFactor = .sourceAlpha
+        color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        pipeline = try device.makeRenderPipelineState(descriptor: d)
+        let ds = MTLDepthStencilDescriptor()
+        ds.isDepthWriteEnabled = true
+        ds.depthCompareFunction = .lessEqual
+        guard let state = device.makeDepthStencilState(descriptor: ds) else {
+            throw SceneRendererError.metalError("Depth state")
+        }
+        depthState = state
+
+        var textures: [String: MTLTexture] = [:]
+        var loaded: [Part] = []
+        var planes: Set<Int> = []
+        var budget = 128 * 1024 * 1024
+        var textureBudget = 512 * 1024 * 1024
+        func buffer(_ data: Data) throws -> MTLBuffer {
+            guard !data.isEmpty, budget >= data.count else {
+                throw SceneRendererError.metalError("Model buffer budget")
+            }
+            budget -= data.count
+            let result = data.withUnsafeBytes { bytes in
+                device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
+            }
+            guard let result else { throw SceneRendererError.metalError("Model buffers") }
+            return result
+        }
+        func texture(_ path: String) throws -> MTLTexture {
+            if let texture = textures[path] { return texture }
+            guard !path.isEmpty, !path.hasPrefix("/"), !path.contains(".."), !path.contains("\\") else {
+                throw SceneRendererError.textureError("Invalid model texture path")
+            }
+            let key = "materials/" + path + ".tex"
+            let decoded = try WETextureDecoder.decode(resolver.read(key))
+            guard let tex = WETextureUploader.upload(decoded, device: device, downsampleFactor: downsample, diagPath: key)
+            else { throw SceneRendererError.textureError("Perspective texture") }
+            guard tex.allocatedSize <= textureBudget else {
+                throw SceneRendererError.metalError("Perspective texture budget")
+            }
+            textureBudget -= tex.allocatedSize
+            textures[path] = tex
+            return tex
+        }
+        for obj in scene.objects {
+            let model = obj.extras["model"]?.resolvedStringValue
+            let plane = model == nil
+            let start = loaded.count
+            do {
+                let meshes: [WEPuppetStaticMeshParser.StaticPart]
+                if let model, model.lowercased().hasSuffix(".mdl") {
+                    guard model.hasPrefix("models/"), !model.contains(".."), !model.contains("\\") else {
+                        throw SceneRendererError.sceneParseError("Invalid model path")
+                    }
+                    meshes = try WEPuppetStaticMeshParser.staticParts(resolver.read(model))
+                } else if let image = obj.image, !obj.fullscreen,
+                          obj.size.x > 0, obj.size.y > 0, obj.origin.z != 0,
+                          image.lowercased() != "models/util/fullscreenlayer.json" {
+                    let asset = try JSONDecoder().decode(WEModelDocument.self, from: resolver.read(image))
+                    let w = obj.size.x / 2, h = obj.size.y / 2
+                    let v: [Float] = [
+                        -w,-h,0, 0,0,1, 1,0,0,1, 0,1,   w,-h,0, 0,0,1, 1,0,0,1, 1,1,
+                        -w, h,0, 0,0,1, 1,0,0,1, 0,0,   w, h,0, 0,0,1, 1,0,0,1, 1,0
+                    ]
+                    let i: [UInt16] = [0,1,2, 2,1,3]
+                    meshes = [.init(material: asset.material, vertices: v.withUnsafeBytes { Data($0) },
+                                    indices: i.withUnsafeBytes { Data($0) })]
+                } else { continue }
+                for (materialIndex, mesh) in meshes.enumerated() {
+                    let material = try JSONDecoder().decode(WEMaterialDocument.self, from: resolver.read(mesh.material))
+                    guard material.passes.count == 1, let pass = material.passes.first,
+                          let name = pass.textures.first ?? nil,
+                          ["generic4","genericimage4"].contains(pass.shader.lowercased()) else {
+                        if plane { continue }
+                        throw SceneRendererError.textureError("Missing model material")
+                    }
+                    let tex = try texture(name)
+                    let maskName = !plane && pass.textures.count > 2 ? pass.textures[2] : nil
+                    let mask = try maskName.flatMap { $0.isEmpty ? nil : try texture($0) }
+                    let matrix = WESceneTransform.modelMatrix(origin: obj.origin, scale: obj.scale, angles: obj.angles)
+                    loaded.append(Part(object: obj.id, fallback: matrix, visible: obj.visible,
+                                       vertices: try buffer(mesh.vertices), indices: try buffer(mesh.indices),
+                                       count: mesh.indices.count / 2, texture: tex, plane: plane,
+                                       materialIndex: materialIndex, constants: pass.constantshadervalues ?? [:],
+                                       masks: mask))
+                    if plane { planes.insert(obj.id) }
+                }
+            } catch {
+                // Keep a failed material from leaving a partial submesh on screen.
+                loaded.removeSubrange(start...)
+                planes.remove(obj.id)
+                if !plane { diagnostics.record(.material, object: obj.id) }
+            }
+        }
+        guard loaded.contains(where: { !$0.plane }) else {
+            throw SceneRendererError.sceneParseError("No supported perspective model")
+        }
+        parts = loaded
+        worldImages = planes
+    }
+
+    func draw(_ scene: WELoadedScene, _ cmd: MTLCommandBuffer, _ target: MTLTexture, _ clear: MTLClearColor,
+              overrides: [String: WESceneSettingValue], filteredPlanes: [Int: MTLTexture]) -> Bool {
+        if depth?.width != target.width || depth?.height != target.height {
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: target.width,
+                                                              height: target.height, mipmapped: false)
+            desc.storageMode = .private
+            desc.usage = .renderTarget
+            depth = target.device.makeTexture(descriptor: desc)
+        }
+        guard let depth else { return false }
+        let rp = MTLRenderPassDescriptor()
+        rp.colorAttachments[0].texture = target
+        rp.colorAttachments[0].loadAction = .clear
+        rp.colorAttachments[0].clearColor = clear
+        rp.colorAttachments[0].storeAction = .store
+        rp.depthAttachment.texture = depth
+        rp.depthAttachment.loadAction = .clear
+        rp.depthAttachment.clearDepth = 1
+        rp.depthAttachment.storeAction = .dontCare
+        guard let encoder = cmd.makeRenderCommandEncoder(descriptor: rp) else { return false }
+        defer { encoder.endEncoding() }
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setDepthStencilState(depthState)
+        let aspect = Float(target.width) / Float(target.height)
+        let q = far / (near - far)
+        let vp = simd_float4x4(columns: (
+            SIMD4(focal / aspect,0,0,0), SIMD4(0,focal,0,0),
+            SIMD4(0,0,q,-1), SIMD4(0,0,near*q,0)
+        )) * view
+        var spots: [Spot] = []
+        for light in lightObjects where scene.runtimeVisibility(objectId: light.id, fallback: light.visible) {
+            func number(_ key: String, _ fallback: Float) -> Float {
+                let v = Float(light.extras[key]?.resolvingUserProperties(overrides).resolvedDoubleValue ?? Double(fallback))
+                return v.isFinite ? v : fallback
+            }
+            let color = light.colorUserPropertyName.flatMap { overrides[$0]?.resolvedVector3Value } ?? light.color
+            let transform = scene.runtimeModelMatrix(objectId: light.id, fallback: WESceneTransform.modelMatrix(
+                origin: light.origin, scale: .one, angles: light.angles
+            ))
+            let axis = transform.columns.0
+            let direction = simd_normalize(SIMD3(axis.x, axis.y, axis.z))
+            guard direction.x.isFinite, direction.y.isFinite, direction.z.isFinite else { continue }
+            let outer = min(max(number("outercone", 45), 0.1), 179)
+            let inner = min(max(number("innercone", 0), 0), outer - 0.01)
+            var center = transform.columns.3
+            center.w = max(0.001, number("radius", 1))
+            spots.append(.init(positionRadius: center,
+                               directionExponent: SIMD4(direction, max(0, number("exponent", 2))),
+                               colorIntensity: SIMD4(color, max(0, number("intensity", 1))),
+                               cones: SIMD4(cos(outer * .pi / 180), cos(inner * .pi / 180), 0, 0)))
+        }
+        var environment = Environment(eyeAndCount: SIMD4(eye, Float(spots.count)),
+                                      fogRange: fogRange, fogColor: SIMD4(fogColor, 1))
+        encoder.setFragmentBytes(&environment, length: MemoryLayout<Environment>.stride, index: 2)
+        if spots.isEmpty {
+            spots.append(.init(positionRadius: .zero, directionExponent: .zero, colorIntensity: .zero, cones: .zero))
+        }
+        spots.withUnsafeBytes { data in
+            encoder.setFragmentBytes(data.baseAddress!, length: data.count, index: 3)
+        }
+        for p in parts where scene.runtimeVisibility(objectId: p.object, fallback: p.visible) {
+            let model = scene.runtimeModelMatrix(objectId: p.object, fallback: p.fallback)
+            var mvp = vp * model
+            var ambient = p.plane ? SIMD4<Float>(1, 1, 1, 0) : lighting
+            let filtered = p.plane ? filteredPlanes[p.object] : nil
+            if filtered == nil, let obj = scene.sceneObjectsByID[p.object] {
+                let tint = obj.colorUserPropertyName.flatMap { overrides[$0]?.resolvedVector3Value } ?? obj.color
+                ambient *= SIMD4(tint * obj.brightness, 1)
+            }
+            let basis = simd_float3x3(columns: (
+                SIMD3(model.columns.0.x,model.columns.0.y,model.columns.0.z),
+                SIMD3(model.columns.1.x,model.columns.1.y,model.columns.1.z),
+                SIMD3(model.columns.2.x,model.columns.2.y,model.columns.2.z)
+            ))
+            guard abs(simd_determinant(basis)) > 1e-15 else { continue }
+            var normal = simd_transpose(simd_inverse(basis))
+            var world = model
+            encoder.setVertexBytes(&world, length: MemoryLayout<simd_float4x4>.stride, index: 2)
+            encoder.setVertexBytes(&normal, length: MemoryLayout<simd_float3x3>.stride, index: 3)
+            var emission = SIMD4<Float>.zero
+            if !p.plane && (p.masks != nil || p.constants["emissivebrightness"] != nil) {
+                let scripts = scene.scriptedMaterialConstants(objectId: p.object, passIndex: p.materialIndex)
+                func resolved(_ key: String) -> WESceneSettingValue? {
+                    scripts[key] ?? p.constants[key]?.resolvingUserProperties(overrides)
+                }
+                let gain = Float(resolved("emissivebrightness")?.resolvedDoubleValue ?? 1)
+                let tint = resolved("emissivecolor")?.resolvedVector3Value ?? SIMD3<Float>(repeating: 1)
+                if gain.isFinite, tint.x.isFinite, tint.y.isFinite, tint.z.isFinite {
+                    emission = SIMD4(tint * min(100, max(0, gain)), p.masks == nil ? 0 : 1)
+                }
+            }
+            encoder.setFragmentTexture(p.masks ?? p.texture, index: 1)
+            encoder.setFragmentBytes(&emission, length: 16, index: 1)
+            encoder.setVertexBuffer(p.vertices, offset: 0, index: 0)
+            encoder.setVertexBytes(&mvp, length: MemoryLayout<simd_float4x4>.stride, index: 1)
+            encoder.setFragmentTexture(filtered ?? p.texture, index: 0)
+            encoder.setFragmentBytes(&ambient, length: 16, index: 0)
+            encoder.drawIndexedPrimitives(type: .triangle, indexCount: p.count, indexType: .uint16,
+                                          indexBuffer: p.indices, indexBufferOffset: 0)
+        }
+        return true
+    }
+    private static let source = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct Geometry { packed_float3 pos; packed_float3 normal; packed_float4 tangent; packed_float2 uv; };
+    struct Out { float4 pos [[position]]; float2 uv; float3 position; float3 normal; };
+    struct Environment { float4 eyeAndCount, fogRange, fogColor; };
+    struct Spot { float4 positionRadius, directionExponent, colorIntensity, cones; };
+    vertex Out worldVertex(uint id [[vertex_id]], device const Geometry *geometry [[buffer(0)]],
+                           constant float4x4 &mvp [[buffer(1)]],
+                           constant float4x4 &model [[buffer(2)]], constant float3x3 &normal [[buffer(3)]]) {
+        Geometry v = geometry[id];
+        float4 p = float4(float3(v.pos),1);
+        return {mvp * p, float2(v.uv), (model * p).xyz, normal * float3(v.normal)};
+    }
+    fragment float4 worldFragment(Out in [[stage_in]], texture2d<float> color [[texture(0)]],
+                                  constant float4 &ambient [[buffer(0)]],
+                                  texture2d<float> masks [[texture(1)]],
+                                  constant float4 &emission [[buffer(1)]],
+                                  constant Environment &env [[buffer(2)]], constant Spot *lights [[buffer(3)]]) {
+        constexpr sampler s(address::repeat, filter::linear, mip_filter::linear);
+        float4 c = color.sample(s,in.uv);
+        if (c.a < 0.01) discard_fragment();
+        float coverage = emission.a > 0 ? masks.sample(s, in.uv).a : 1.0;
+        float3 irradiance = ambient.rgb;
+        float3 n = in.normal * rsqrt(max(dot(in.normal, in.normal), 1e-12f));
+        if (ambient.a > 0) {
+            for (int i=0; i<int(env.eyeAndCount.w); ++i) {
+                Spot l = lights[i];
+                float3 delta = in.position - l.positionRadius.xyz;
+                float distance = max(length(delta), 1e-5f);
+                if (distance >= l.positionRadius.w) continue;
+                float3 d = delta / distance;
+                float cone = smoothstep(l.cones.x,l.cones.y,dot(d,l.directionExponent.xyz));
+                float falloff = pow(saturate(1.0f - distance/l.positionRadius.w), l.directionExponent.w);
+                irradiance += l.colorIntensity.rgb * (l.colorIntensity.a * saturate(dot(n, -d)) * cone * falloff / M_PI_F);
+            }
+        }
+        float3 lit = c.rgb * irradiance + emission.rgb * coverage;
+        float depth = length(in.position - env.eyeAndCount.xyz);
+        float amount = saturate((depth - env.fogRange.x) / env.fogRange.y);
+        float fog = saturate(mix(env.fogRange.z, env.fogRange.w, amount));
+        return float4(mix(lit, env.fogColor.rgb, fog), c.a);
+    }
+    """
+}
+
+// LDR bloom uses two pooled quarter-size targets. Accumulate only color into
+// the original attachment; never read a texture that the pass is writing.
+private final class PerspectiveBloom {
+    private let extract: MTLRenderPipelineState
+    private let blur: MTLRenderPipelineState
+    private let add: MTLRenderPipelineState
+    private let settings: [String: WESceneSettingValue]
+
+    init(device: MTLDevice, settings: [String: WESceneSettingValue]) throws {
+        self.settings = settings
+        let library = try device.makeLibrary(source: Self.source, options: nil)
+        func pipeline(_ name: String, additive: Bool = false) throws -> MTLRenderPipelineState {
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = library.makeFunction(name: "bloomQuad")
+            descriptor.fragmentFunction = library.makeFunction(name: name)
+            let color = descriptor.colorAttachments[0]!
+            color.pixelFormat = .bgra8Unorm
+            if additive {
+                color.isBlendingEnabled = true
+                color.writeMask = [.red, .green, .blue]
+                // A normalized target has no HDR headroom. Screen the halo into the remaining range.
+                color.sourceRGBBlendFactor = .oneMinusDestinationColor
+                color.destinationRGBBlendFactor = .one
+            }
+            return try device.makeRenderPipelineState(descriptor: descriptor)
+        }
+        extract = try pipeline("bloomExtract")
+        blur = try pipeline("bloomBlur")
+        add = try pipeline("bloomAdd", additive: true)
+    }
+
+    @MainActor func encode(_ cmd: MTLCommandBuffer, target: MTLTexture, pool: WEFBOProvider,
+                overrides: [String: WESceneSettingValue]) -> Bool {
+        func number(_ key: String, _ fallback: Float) -> Float {
+            let value = Float(settings[key]?.resolvingUserProperties(overrides).resolvedDoubleValue ?? Double(fallback))
+            return value.isFinite ? value : fallback
+        }
+        let strength = min(8, max(0, number("bloomstrength", 1)))
+        if strength == 0 { return true }
+        let threshold = max(0, min(1, number("bloomthreshold", 0.8)))
+        let tint = settings["bloomtint"]?.resolvingUserProperties(overrides).resolvedVector3Value ?? .one
+        let w = max(target.width / 4, 1), h = max(target.height / 4, 1)
+        guard tint.x.isFinite, tint.y.isFinite, tint.z.isFinite,
+              let a = pool.getOrCreate(name: "_we_perspective_glow_a", width: w, height: h),
+              let b = pool.getOrCreate(name: "_we_perspective_glow_b", width: w, height: h)
+        else { return false }
+        func render(_ state: MTLRenderPipelineState, from src: MTLTexture, to dst: MTLTexture,
+                    parameters: SIMD4<Float>, load: Bool = false) -> Bool {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = dst
+            pass.colorAttachments[0].loadAction = load ? .load : .dontCare
+            pass.colorAttachments[0].storeAction = .store
+            guard let encoder = cmd.makeRenderCommandEncoder(descriptor: pass) else { return false }
+            var params = parameters
+            encoder.setRenderPipelineState(state)
+            encoder.setFragmentTexture(src, index: 0)
+            encoder.setFragmentBytes(&params, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+            return true
+        }
+        return render(extract, from: target, to: a, parameters: SIMD4(1/Float(target.width), 1/Float(target.height), threshold, 0))
+            && render(blur, from: a, to: b, parameters: SIMD4(1/Float(w), 0, 0, 0))
+            && render(blur, from: b, to: a, parameters: SIMD4(0, 1/Float(h), 0, 0))
+            && render(add, from: a, to: target, parameters: SIMD4(tint, strength), load: true)
+    }
+
+    private static let source = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct Blit { float4 position [[position]]; float2 uv; };
+    vertex Blit bloomQuad(uint id [[vertex_id]]) {
+        float2 p = float2((id << 1u) & 2u, id & 2u);
+        return {float4(p.x * 2 - 1, 1 - p.y * 2, 0, 1), p};
+    }
+    constexpr sampler linearClamp(address::clamp_to_edge, filter::linear);
+    fragment float4 bloomExtract(Blit f [[stage_in]], texture2d<float> tex [[texture(0)]], constant float4 &p [[buffer(0)]]) {
+        float3 result = 0;
+        for (int y=-1; y<=1; y+=2) for (int x=-1; x<=1; x+=2) {
+            float3 c = tex.sample(linearClamp, f.uv + p.xy * float2(x,y)).rgb;
+            float brightness = max(max(c.r,c.g),c.b);
+            result += c * saturate((brightness - p.z) / max(brightness, 0.0001f));
+        }
+        return float4(result * 0.25f, 1);
+    }
+    fragment float4 bloomBlur(Blit f [[stage_in]], texture2d<float> tex [[texture(0)]], constant float4 &p [[buffer(0)]]) {
+        float3 c = tex.sample(linearClamp, f.uv).rgb * 0.227027f;
+        for (int i=-1; i<=1; i+=2) {
+            c += tex.sample(linearClamp, f.uv + p.xy * (i * 1.384615f)).rgb * 0.316216f;
+            c += tex.sample(linearClamp, f.uv + p.xy * (i * 3.230769f)).rgb * 0.070270f;
+        }
+        return float4(c, 1);
+    }
+    fragment float4 bloomAdd(Blit f [[stage_in]], texture2d<float> tex [[texture(0)]], constant float4 &p [[buffer(0)]]) {
+        return float4(tex.sample(linearClamp, f.uv).rgb * p.rgb * p.a, 0);
+    }
+    """
 }

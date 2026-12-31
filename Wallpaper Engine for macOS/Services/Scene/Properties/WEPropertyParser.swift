@@ -142,10 +142,39 @@ public enum WEPropertyParser {
     /// `condition` field extraction (ref reads it in UserSettingParser
     /// only) + HTML stripping for `type == .text` blocks.
     public static func parse(projectData: Data) -> [WEPropertyDescriptor] {
+        parse(projectData: projectData, languages: Locale.preferredLanguages)
+    }
+
+    static func parse(projectData: Data, languages: [String]) -> [WEPropertyDescriptor] {
         guard let root = try? JSONSerialization.jsonObject(with: projectData) as? [String: Any],
               let general = root["general"] as? [String: Any],
               let properties = general["properties"] as? [String: Any] else {
             return []
+        }
+
+        let tables = general["localization"] as? [String: Any] ?? [:]
+        let keys = tables.keys.sorted()
+        var translations: [[String: Any]] = []
+        for locale in languages + ["en-us", "en-gb"] {
+            let tag = locale.lowercased().replacingOccurrences(of: "_", with: "-")
+            let lang = tag.split(separator: "-").first.map(String.init) ?? tag
+            var candidates = [tag]
+            if lang == "zh" {
+                let traditional = ["hant", "tw", "hk", "mo", "cht"].contains { tag.contains("-" + $0) }
+                candidates += traditional ? ["zh-cht", "zh-hant", "zh-tw"] : ["zh-chs", "zh-hans", "zh-cn"]
+            }
+            candidates += [lang] + keys.filter { $0.lowercased().hasPrefix(lang + "-") }
+            if let key = candidates.lazy.compactMap({ candidate in
+                keys.first { $0.lowercased() == candidate }
+            }).first, let table = tables[key] as? [String: Any] {
+                translations.append(table)
+            }
+        }
+        func translated(_ original: String) -> String {
+            for table in translations {
+                if let label = table[original] as? String, !label.isEmpty { return label }
+            }
+            return original
         }
 
         var descriptors: [WEPropertyDescriptor] = []
@@ -161,13 +190,34 @@ public enum WEPropertyParser {
                 continue
             }
 
-            let rawText = propDict["text"] as? String ?? key
+            let rawText = translated(propDict["text"] as? String ?? key)
             let strippedRawText = HTMLStripper.strip(rawText)
-            let text = parseText(strippedRawText)
+            var text = parseText(displayLabel(strippedRawText))
+            if type == .group, let separator = text.firstIndex(of: "/") {
+                let left = String(text[..<separator]).trimmingCharacters(in: .whitespaces)
+                let right = String(text[text.index(after: separator)...]).trimmingCharacters(in: .whitespaces)
+                if left.range(of: #"\p{Han}"#, options: .regularExpression) != nil,
+                   right.range(of: #"^[A-Za-z][A-Za-z &-]*$"#, options: .regularExpression) != nil {
+                    text = languages.first?.lowercased().hasPrefix("zh") == true ? left : right
+                }
+            }
 
             let order = propDict["order"] as? Int
 
-            let condition: String? = (propDict["condition"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let condition = (propDict["condition"] as? String).flatMap { raw -> String? in
+                // Some exports omit .value on a single control. Only expand a
+                // declared name, never arbitrary free text or part of a literal.
+                let expr = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !expr.isEmpty else { return nil }
+                let name = String(expr.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+                guard !name.isEmpty, name != "true", name != "false",
+                      properties[name] != nil else { return expr }
+                let rest = expr.dropFirst(name.count)
+                let op = rest.trimmingCharacters(in: .whitespaces)
+                guard op.isEmpty || ["!=", "==", ">", "<"].contains(where: { op.hasPrefix($0) })
+                else { return expr }
+                return name + ".value" + rest
+            }
 
             let defaultValue: WEPropertyValue
             let sliderMin: Double?
@@ -202,7 +252,8 @@ public enum WEPropertyParser {
                 sliderMax = nil
 
             case .combo:
-                let val = propDict["value"] as? String ?? "0"
+                let val = propDict["value"] as? String
+                    ?? (propDict["value"] as? NSNumber)?.stringValue ?? "0"
                 defaultValue = .string(val)
                 sliderMin = nil
                 sliderMax = nil
@@ -212,7 +263,7 @@ public enum WEPropertyParser {
                               let value = opt["value"] as? String ?? (opt["value"] as? Int).map({ String($0) }) else {
                             return nil
                         }
-                        return WEComboOption(label: label, value: value)
+                        return WEComboOption(label: displayLabel(HTMLStripper.strip(translated(label))), value: value)
                     }
                 }
 
@@ -304,7 +355,7 @@ public enum WEPropertyParser {
         // Sort: ordered properties first (ascending), then unordered
         let sorted = descriptors.sorted { a, b in
             switch (a.order, b.order) {
-            case let (ao?, bo?): return ao < bo
+            case let (ao?, bo?): return ao == bo ? a.id < b.id : ao < bo
             case (_?, nil): return true
             case (nil, _?): return false
             case (nil, nil): return a.id < b.id
@@ -323,6 +374,14 @@ public enum WEPropertyParser {
     }
 
     // MARK: - Helpers
+
+    // Keep labels readable without sending project text to a browser.
+    private static func displayLabel(_ text: String) -> String {
+        guard text.contains("**") || text.contains("](") else { return text }
+        return text.replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: #"\[([^\]\r\n]+)\]\(https?://[^\s)]+\)"#,
+                                  with: "$1", options: .regularExpression)
+    }
 
     private static func parseText(_ raw: String) -> String {
         if raw.hasPrefix("ui_browse_properties_") {

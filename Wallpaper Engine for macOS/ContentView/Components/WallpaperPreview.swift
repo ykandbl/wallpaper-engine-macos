@@ -775,6 +775,7 @@ private extension SceneDiagnostics.Code {
         case .puppetOpacity: return String(localized: "Some parts of the animation may not fade as intended.")
         case .puppetMotion: return String(localized: "Skeletal animation could not start. The mesh may stay still.")
         case .clipping: return String(localized: "The original deformation mask could not be applied.")
+        case .particleOperator: return String(localized: "An unsupported particle operator was skipped. Some particles may look or move differently.")
         case .particleMode: return String(localized: "An unknown child particle mode was treated as static.")
         case .refraction: return String(localized: "A particle refraction operation failed.")
         case .audioCapture: return String(localized: "System audio capture failed. Check the app’s recording permission.")

@@ -547,16 +547,23 @@ public enum WEPuppetStaticMeshParser {
         }
 
         guard let animationOffset = cursor.findHeaderOffset(prefix: "MDLA") else {
-            // A script-only MDLS can end the model without an MDLA clip
-            // section. Require a complete section, not a truncated MDLA.
+            // A static parent can end with MDLS + MDAT and no clips.
+            // MDLS ends at the next section, not necessarily at EOF. Only
+            // accept a complete terminal section (plus optional NUL padding).
             let end = cursor.data.count
-            guard skeletonEnd >= cursor.offset, skeletonEnd <= end,
-                  end - skeletonEnd <= 1,
-                  cursor.data.range(of: Data("MDLA".utf8), in: cursor.offset..<end) == nil else {
+            guard skeletonEnd >= cursor.offset, skeletonEnd <= end else {
+                throw WEPuppetStaticMeshError.unsupportedAnimationVersion("missing")
+            }
+            if skeletonEnd == end || (skeletonEnd == end - 1 && cursor.data[skeletonEnd] == 0) {
+                return WEPuppetRig(bones: bones, attachments: [], animations: [])
+            }
+            try cursor.seek(to: skeletonEnd)
+            guard cursor.findHeaderOffset(prefix: "MDAT") == skeletonEnd else {
                 throw WEPuppetStaticMeshError.unsupportedAnimationVersion("missing")
             }
             let attachments = try parseAttachments(
-                cursor: cursor, animationOffset: end, boneCount: boneCount
+                cursor: cursor, animationOffset: end, boneCount: boneCount,
+                requireTerminalSection: true
             )
             return WEPuppetRig(bones: bones, attachments: attachments, animations: [])
         }
@@ -694,7 +701,8 @@ public enum WEPuppetStaticMeshParser {
     private static func parseAttachments(
         cursor: Cursor,
         animationOffset: Int,
-        boneCount: Int
+        boneCount: Int,
+        requireTerminalSection: Bool = false
     ) throws -> [WEPuppetAttachment] {
         guard let attachmentOffset = cursor.findHeaderOffset(prefix: "MDAT"),
               attachmentOffset < animationOffset else {
@@ -704,9 +712,10 @@ public enum WEPuppetStaticMeshParser {
         var attachmentCursor = cursor
         try attachmentCursor.seek(to: attachmentOffset)
         guard try attachmentCursor.readHeader() == "MDAT0001" else {
+            if requireTerminalSection { throw WEPuppetStaticMeshError.invalidSkeletonData }
             return []
         }
-        _ = try attachmentCursor.readUInt32() // attachment section end offset
+        let sectionEnd = Int(try attachmentCursor.readUInt32())
         let attachmentCount = Int(try attachmentCursor.readUInt16())
         guard attachmentCount <= 4_096 else {
             throw WEPuppetStaticMeshError.invalidSkeletonData
@@ -734,6 +743,13 @@ public enum WEPuppetStaticMeshParser {
                 name: name,
                 localMatrix: localMatrix
             ))
+        }
+        if requireTerminalSection {
+            let end = cursor.data.count
+            guard sectionEnd == attachmentCursor.offset,
+                  sectionEnd == end || (sectionEnd == end - 1 && cursor.data[sectionEnd] == 0) else {
+                throw WEPuppetStaticMeshError.invalidSkeletonData
+            }
         }
         return attachments
     }
@@ -961,13 +977,7 @@ public enum WEPuppetAttachmentPose {
         result.reserveCapacity(attachments.count)
         for attachment in attachments where result[attachment.name] == nil {
             guard !attachment.name.isEmpty,
-                  combinedBoneMatrices.indices.contains(attachment.boneIndex),
-                  let local = matrix(
-                    fromColumnMajorValues: attachment.localMatrix
-                  ) else {
-                continue
-            }
-            let transform = combinedBoneMatrices[attachment.boneIndex] * local
+                  let transform = transform(attachment, in: combinedBoneMatrices) else { continue }
             let translation = SIMD3<Float>(
                 transform.columns.3.x,
                 transform.columns.3.y,
@@ -977,6 +987,14 @@ public enum WEPuppetAttachmentPose {
             result[attachment.name] = translation
         }
         return result
+    }
+
+    static func transform(
+        _ attachment: WEPuppetAttachment, in bones: [simd_float4x4]
+    ) -> simd_float4x4? {
+        guard bones.indices.contains(attachment.boneIndex),
+              let local = matrix(fromColumnMajorValues: attachment.localMatrix) else { return nil }
+        return bones[attachment.boneIndex] * local
     }
 
     private static func matrix(
@@ -1001,6 +1019,10 @@ public final class WEPuppetAnimator {
     private struct LayerState {
         let authoring: WEPuppetAnimationLayer
         var time: Double
+        var scriptRate: Float?
+        var pendingFrame: Float?
+        var paused = false
+        var finished = false
     }
 
     private struct ActiveLayer {
@@ -1032,6 +1054,40 @@ public final class WEPuppetAnimator {
     private var sampledPose: [Pose] = []
     private var poseReady = false
     var layerCount: Int { layers.count }
+    var layerNames: [String] { layers.map { $0.authoring.name ?? "" } }
+
+    enum Playback { case play, pause, stop }
+    func controlLayer(_ index: Int, _ command: Playback) {
+        guard layers.indices.contains(index) else { return }
+        switch command {
+        case .stop:
+            layers[index].pendingFrame = nil
+            layers[index].time = 0
+            layers[index].finished = false
+            layers[index].paused = true
+        case .pause:
+            layers[index].paused = true
+        case .play:
+            if layers[index].finished { layers[index].time = 0 }
+            layers[index].finished = false
+            layers[index].paused = false
+        }
+    }
+
+    func layerRate(_ index: Int, overrides: [String: WESceneSettingValue] = [:]) -> Float {
+        layers[index].scriptRate ?? layers[index].authoring.resolvedRate(overrides: overrides)
+    }
+
+    func setLayerRate(_ index: Int, _ rate: Float) {
+        guard layers.indices.contains(index), rate.isFinite else { return }
+        layers[index].scriptRate = rate
+    }
+
+    func seekLayer(_ index: Int, frame: Float) {
+        guard layers.indices.contains(index), frame.isFinite else { return }
+        layers[index].pendingFrame = frame
+    }
+
     func layerBlend(_ index: Int, overrides: [String: WESceneSettingValue] = [:]) -> Float {
         scriptBlends[index] ?? layers[index].authoring.resolvedBlend(overrides: overrides)
     }
@@ -1110,7 +1166,7 @@ public final class WEPuppetAnimator {
                     layer.resolvedAnimationID() ?? 0
                 )
             }
-            guard animation.mode == .loop else {
+            guard animation.mode != .mirror else {
                 throw WEPuppetAnimationRuntimeError.unsupportedMode(animation.mode)
             }
         }
@@ -1170,6 +1226,12 @@ public final class WEPuppetAnimator {
     public var boneCount: Int { rig.bones.count }
     public var animationIDs: [Int] { rig.animations.map(\.id).sorted() }
 
+    var attachments: [WEPuppetAttachment] { rig.attachments }
+
+    func attachmentTransform(_ attachment: WEPuppetAttachment) -> simd_float4x4? {
+        WEPuppetAttachmentPose.transform(attachment, in: currentCombinedBoneMatrices)
+    }
+
     public func attachmentTranslations() -> [String: SIMD3<Float>] {
         WEPuppetAttachmentPose.translations(
             attachments: rig.attachments,
@@ -1186,10 +1248,27 @@ public final class WEPuppetAnimator {
             guard authoring.resolvedVisible(overrides: overrides),
                   let animationID = authoring.resolvedAnimationID(overrides: overrides),
                   let animation = animationsByID[animationID],
-                  animation.mode == .loop else { continue }
-            let rate = authoring.resolvedRate(overrides: overrides)
-            if deltaTime.isFinite, rate.isFinite {
-                layers[index].time += deltaTime * Double(rate)
+                  animation.mode != .mirror else { continue }
+            let rate = layerRate(index, overrides: overrides)
+            if let frame = layers[index].pendingFrame {
+                // Resolve against the selected clip, including while paused or at
+                // rate zero. Sample the requested pose before resuming playback.
+                let last = Double(animation.length - 1)
+                let clamped = min(last, max(0, Double(frame)))
+                layers[index].time = clamped / Double(animation.fps)
+                layers[index].finished = animation.mode == .single && clamped == last
+                layers[index].pendingFrame = nil
+            } else if !layers[index].paused, deltaTime.isFinite, rate.isFinite {
+                let next = layers[index].time + deltaTime * Double(rate)
+                if next.isFinite {
+                    if animation.mode == .single {
+                        let end = Double(animation.length - 1) / Double(animation.fps)
+                        layers[index].time = min(end, max(0, next))
+                        layers[index].finished = next >= end
+                    } else {
+                        layers[index].time = next
+                    }
+                }
             }
             resolved.append((
                 index: index,
@@ -1225,7 +1304,7 @@ public final class WEPuppetAnimator {
                 animation: layer.animation,
                 rawBlend: layer.blend,
                 preparedBlend: preparedByIndex[layer.index] ?? 0,
-                interpolation: Self.loopInterpolation(
+                interpolation: Self.frameInterpolation(
                     time: layers[layer.index].time,
                     animation: layer.animation
                 )
@@ -1379,10 +1458,16 @@ public final class WEPuppetAnimator {
         return deformedPositions
     }
 
-    private static func loopInterpolation(
+    private static func frameInterpolation(
         time: TimeInterval,
         animation: WEPuppetAnimation
     ) -> (a: Int, b: Int, t: Float) {
+        if animation.mode == .single {
+            let last = animation.length - 1
+            let frame = min(Double(last), max(0, time * Double(animation.fps)))
+            let a = Int(frame)
+            return (a, min(a + 1, last), Float(frame - Double(a)))
+        }
         let maxTime = Double(animation.length) / Double(animation.fps)
         var current = maxTime > 0 ? time.truncatingRemainder(dividingBy: maxTime) : 0
         if current < 0 { current += maxTime }
@@ -1439,4 +1524,76 @@ public final class WEPuppetAnimator {
 
 private extension SIMD3 where Scalar == Float {
     var allFinite: Bool { x.isFinite && y.isFinite && z.isFinite }
+}
+
+// The standalone, unskinned scene model format stores one vertex and
+// index stream per material. Do not interpret its submeshes as puppet rigs.
+extension WEPuppetStaticMeshParser {
+    struct StaticPart {
+        let material: String
+        let vertices: Data
+        let indices: Data
+    }
+
+    static func staticParts(_ data: Data) throws -> [StaticPart] {
+        // Cursor offsets are relative to zero; a Data slice may retain
+        // the parent buffer's nonzero startIndex.
+        guard data.count <= 128 * 1024 * 1024 else {
+            throw WEPuppetStaticMeshError.invalidVertexData
+        }
+        var cursor = Cursor(data: data.startIndex == 0 ? data : Data(data))
+        guard try cursor.readBytes(count: 9) == Data("MDLV0023\0".utf8),
+              try cursor.readUInt32() == 15, try cursor.readUInt32() == 1 else {
+            throw WEPuppetStaticMeshError.invalidVertexData
+        }
+        let count = try cursor.readUInt32()
+        guard (1...128).contains(count) else {
+            throw WEPuppetStaticMeshError.unsupportedMeshCount(count)
+        }
+        var parts: [StaticPart] = []
+        for _ in 0..<count {
+            let material = try cursor.readCString()
+            guard material.hasPrefix("materials/"), material.hasSuffix(".json"),
+                  material.utf8.count < 1024, !material.contains(".."), !material.contains("\\"),
+                  try cursor.readUInt32() == 0 else {
+                throw WEPuppetStaticMeshError.invalidVertexData
+            }
+            try cursor.skip(count: 24) // axis-aligned bounds
+            guard try cursor.readUInt32() == 15 else {
+                throw WEPuppetStaticMeshError.invalidVertexData
+            }
+            let bytes = Int(try cursor.readUInt32())
+            guard bytes > 0, bytes % 48 == 0, bytes / 48 <= 65536 else {
+                throw WEPuppetStaticMeshError.invalidVertexData
+            }
+            let vertices = try cursor.readBytes(count: bytes)
+            try vertices.withUnsafeBytes { raw in
+                for offset in stride(from: 0, to: raw.count, by: 4)
+                    where !raw.loadUnaligned(fromByteOffset: offset, as: Float.self).isFinite {
+                    throw WEPuppetStaticMeshError.invalidVertexData
+                }
+            }
+            let length = Int(try cursor.readUInt32())
+            guard length > 0, length % 6 == 0, length <= 12 * 1024 * 1024 else {
+                throw WEPuppetStaticMeshError.invalidIndexData
+            }
+            let indices = try cursor.readBytes(count: length)
+            try indices.withUnsafeBytes { raw in
+                for offset in stride(from: 0, to: raw.count, by: 2) {
+                    let index = raw.loadUnaligned(fromByteOffset: offset, as: UInt16.self)
+                    guard Int(index) < bytes / 48 else {
+                        throw WEPuppetStaticMeshError.indexOutOfRange(index)
+                    }
+                }
+            }
+            guard try cursor.readBytes(count: 6) == Data(repeating: 0, count: 6) else {
+                throw WEPuppetStaticMeshError.invalidVertexData
+            }
+            parts.append(StaticPart(material: material, vertices: vertices, indices: indices))
+        }
+        guard cursor.remaining == 1, try cursor.readBytes(count: 1) == Data([0]) else {
+            throw WEPuppetStaticMeshError.invalidVertexData
+        }
+        return parts
+    }
 }

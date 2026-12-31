@@ -2,6 +2,81 @@ import XCTest
 @testable import WallpaperEngineMacSourcesUnderTest
 
 final class RenderCompatibilityPolicyTests: XCTestCase {
+    func testAttachedCutoutsShareParallaxWithoutCapturingSiblingsOrCycles() {
+        let root = WESceneObject(id: 1, origin: SIMD3(500, 400, 0))
+        let rig = WESceneObject(id: 2, image: "arm", parent: 1)
+        let child = WESceneObject(id: 3, image: "hand", parent: 2, extras: ["attachment": .string("wrist")])
+        let detail = WESceneObject(id: 4, image: "detail", parent: 3)
+        let sibling = WESceneObject(id: 5, image: "sky", parent: 1)
+        var objects = [root, rig, child, detail, sibling]
+        XCTAssertEqual(SceneObjectParentResolver.cutoutAnchors(in: objects), [2: 1, 3: 1, 4: 1])
+        objects[0].disablepropagation = true
+        XCTAssertTrue(SceneObjectParentResolver.cutoutAnchors(in: objects).isEmpty)
+        objects[0].disablepropagation = false
+        objects[0].parent = 2
+        XCTAssertTrue(SceneObjectParentResolver.cutoutAnchors(in: objects).isEmpty)
+        XCTAssertTrue(SceneObjectParentResolver.cutoutAnchors(in: [root, rig, sibling]).isEmpty)
+    }
+
+    func testPaddedCutoutUsesOnlyTheImageRect() throws {
+        func image(_ w: Int, _ h: Int, mip: Int = 192, encoded: Bool = false) -> WETextureImage {
+            WETextureImage(textureWidth: 192, textureHeight: 128,
+                           imageWidth: w, imageHeight: h, format: .dxt5, flags: [],
+                           containerVersion: .texb0004, freeImageFormat: encoded ? .png : .unknown,
+                           mipmaps: [.init(width: mip, height: 128, pixels: Data())])
+        }
+        let rect = try XCTUnwrap(WEImageContentRect(image(144, 112)))
+        XCTAssertEqual(rect.size, SIMD2(144, 112))
+        XCTAssertEqual(rect.uvMax, SIMD2(0.75, 0.875))
+        XCTAssertNil(WEImageContentRect(image(192, 128)))
+        XCTAssertNil(WEImageContentRect(image(193, 120)))
+        XCTAssertNil(WEImageContentRect(image(144, 0)))
+        XCTAssertNil(WEImageContentRect(image(144, 112, mip: 144)))
+        XCTAssertNil(WEImageContentRect(image(144, 112, encoded: true)))
+    }
+
+    func testCompositionConsumesOnlyUninterruptedSupportedDescendants() {
+        func groups(_ ids: [Int], supported: Set<Int> = [3, 4]) -> [Int: [Int]] {
+            WEPassthroughLayerRenderPolicy.imageGroups(
+                order: ids, parents: [2: 1, 3: 2, 4: 3, 6: 7, 7: 6],
+                containers: [1], supported: supported
+            )
+        }
+        XCTAssertEqual(groups([1, 3, 4, 5]), [1: [3, 4]]) // 2 is a non-drawing transform.
+        XCTAssertEqual(groups([6, 7, 1, 4, 3]), [1: [4, 3]])
+        XCTAssertTrue(groups([1, 3, 5, 4]).isEmpty)
+        XCTAssertTrue(groups([1, 3, 4], supported: [3]).isEmpty)
+        XCTAssertTrue(groups([4, 1, 3]).isEmpty)
+        XCTAssertTrue(groups([1, 3, 3]).isEmpty)
+    }
+
+    func testSharedAdditiveDoesNotChangeEffectOrOrdinaryComposites() {
+        for object in WEBlendMode.allCases {
+            for material in WEBlendMode.allCases {
+                for count in 0...2 {
+                    for effects in [true, false] {
+                        let actual = WESharedCompositePolicy.isAdditive(
+                            hasEffectLayer: effects, passCount: count,
+                            objectBlend: object, materialBlend: material
+                        )
+                        XCTAssertEqual(actual, object == .additive && material == .additive
+                                       && count == 1 && !effects)
+                    }
+                }
+            }
+        }
+    }
+
+    func testSkinMatrixDataIsNotJustWeightedPosition() {
+        let header = "#if SKINNING\nuniform mat4x3 g_Bones[BONECOUNT];\n"
+        let ordinary = "p = mul(vec4(p,1), g_Bones[a_BlendIndices.x] * a_BlendWeights.x);"
+        let channel = "mat4x3 pose = g_Bones[ a_BlendIndices.x ];"
+        XCTAssertTrue(WEScriptSkinPolicy.readsBoneChannels(header + channel))
+        XCTAssertTrue(WEScriptSkinPolicy.readsBoneChannels(header + "vec3 p = g_Bones[2][3];"))
+        XCTAssertFalse(WEScriptSkinPolicy.readsBoneChannels(header + ordinary))
+        XCTAssertFalse(WEScriptSkinPolicy.readsBoneChannels(channel))
+    }
+
     func test_refractSnapshotRequiresAVisibleRefractConsumer() {
         XCTAssertTrue(WERefractSnapshotPolicy.requiresSnapshot(
             refractEnabled: true,

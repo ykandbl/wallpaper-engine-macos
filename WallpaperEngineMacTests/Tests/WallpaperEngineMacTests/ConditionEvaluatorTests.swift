@@ -4,6 +4,80 @@ import XCTest
 
 final class ConditionEvaluatorTests: XCTestCase {
 
+    func testStrictConditionSpellingAndLoopHintRetry() {
+        XCTAssertFalse(ConditionEvaluator.evaluate("music.value !== 0", values: ["music": .string("0")]))
+        XCTAssertTrue(ConditionEvaluator.evaluate("music.value === 1", values: ["music": .string("1")]))
+        XCTAssertTrue(ConditionEvaluator.evaluate("music.value !== 0", values: ["music": .int(2)]))
+        let source = "#version 330\n    [loop]\r\n    for (;;) { a[loop] = 1; }"
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: "missing uniform"))
+        XCTAssertEqual(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: "syntax error"),
+                       "#version 330\nfor (;;) { a[loop] = 1; }")
+    }
+
+    func testShortConditionsResolveOnlyDeclaredControls() throws {
+        let project = Data(#"""
+        {"general":{"properties":{
+           "clock":{"type":"bool","value":true},
+           "x":{"type":"slider","condition":"clock"},
+           "y":{"type":"slider","condition":"clock.value"},
+           "track":{"type":"combo","value":0},
+           "volume":{"type":"slider","condition":"track != 0"},
+           "unknown":{"type":"slider","condition":"garbage"}
+        }}}
+        """#.utf8)
+        let fields = WEPropertyParser.parse(projectData: project)
+        func condition(_ id: String) -> String? { fields.first { $0.id == id }?.condition }
+        XCTAssertEqual(condition("x"), "clock.value")
+        XCTAssertEqual(condition("y"), "clock.value")
+        XCTAssertEqual(condition("unknown"), "garbage")
+        XCTAssertFalse(ConditionEvaluator.evaluate(condition("x"), values: ["clock": .bool(false)]))
+        XCTAssertFalse(ConditionEvaluator.evaluate(condition("volume"), values: ["track": .string("0")]))
+        XCTAssertTrue(ConditionEvaluator.evaluate(condition("volume"), values: ["track": .string("1")]))
+    }
+
+    func testQuotedCategoriesAndDependentFields() {
+        let expression = "(category.value == 'weather' || category.value == 'all') && snow.value && strength.value > 0"
+        var values: [String: WEPropertyValue] = ["category": .string("actor"), "snow": .bool(true), "strength": .float(2)]
+        XCTAssertEqual(ConditionEvaluator.parse(expression)?.dependencies, ["snow", "category", "strength"])
+        XCTAssertFalse(ConditionEvaluator.evaluate(expression, values: values))
+        values["category"] = .string("all")
+        XCTAssertTrue(ConditionEvaluator.evaluate(expression, values: values))
+        values["strength"] = .float(0)
+        XCTAssertFalse(ConditionEvaluator.evaluate(expression, values: values))
+        XCTAssertTrue(ConditionEvaluator.evaluate("snow.value || snow.value && false", values: values))
+        XCTAssertNil(ConditionEvaluator.parse("(snow.value || false"))
+        XCTAssertNil(ConditionEvaluator.parse("snow.value && arbitrary()"))
+        XCTAssertNil(ConditionEvaluator.parse(String(repeating: "(", count: 100) + "true" + String(repeating: ")", count: 100)))
+    }
+
+    func testWorkshopLocaleAndUnderlyingOptionValuesAreSeparate() {
+        let data = Data(#"""
+        {"general":{"localization":{"zh-chs":{"user_mode":"**模式**","fast":"快速"},
+        "zh-cht":{"user_mode":"模式選擇"},"en-us":{"user_mode":"Mode","fast":"Fast"}},
+        "properties":{"mode":{"type":"combo","text":"user_mode","value":"high",
+        "options":[{"label":"fast","value":"high"}]}}}}
+        """#.utf8)
+        let panel = WEPropertyParser.parse(projectData: data, languages: ["zh-Hans-CN"])
+        XCTAssertEqual(panel.first?.text, "模式")
+        XCTAssertEqual(panel.first?.comboOptions, [WEComboOption(label: "快速", value: "high")])
+        XCTAssertEqual(panel.first?.defaultValue, .string("high"))
+        let other = WEPropertyParser.parse(projectData: data, languages: ["zh-TW"])
+        XCTAssertEqual(other.first?.text, "模式選擇")
+        XCTAssertEqual(other.first?.comboOptions?.first?.label, "Fast")
+    }
+
+    func testManyFragmentScalarsUseOneBlockButKeepSamplersSeparate() {
+        let declarations = (0..<34).map { "uniform float g_control\($0); // parameter" }.joined(separator: "\n")
+        let sample = "uniform sampler2D g_Texture0;\n" + declarations
+        let output = WPEShaderPreprocessor.packFragmentScalars(sample)
+        XCTAssertTrue(output.contains("layout(std140) uniform WEFragmentParameters"))
+        XCTAssertTrue(output.contains("uniform sampler2D g_Texture0;"))
+        XCTAssertTrue(output.contains("float g_control33;"))
+        XCTAssertEqual(WPEShaderPreprocessor.packFragmentScalars("uniform float g_control;"), "uniform float g_control;")
+        let conditional = declarations + "\n#if OTHER\nuniform float extra;\n#endif"
+        XCTAssertEqual(WPEShaderPreprocessor.packFragmentScalars(conditional), conditional)
+    }
+
     override func setUp() {
         super.setUp()
         ConditionEvaluator._resetWarningDedupForTesting()

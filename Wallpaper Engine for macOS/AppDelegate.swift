@@ -21,6 +21,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     
     var wallpaperWindow: NSWindow!
     
+    @MainActor lazy var workshop = WorkshopModel()
+    private var workshopListener: NSObjectProtocol?
     var contentViewModel = ContentViewModel()
     var wallpaperViewModel = WallpaperViewModel()
     var globalSettingsViewModel = GlobalSettingsViewModel()
@@ -334,6 +336,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menuBar = MenuBarMonitor(monitor: monitor)
         menuBar.setup()
         self.menuBarMonitor = menuBar
+        workshopListener = WorkshopCLI.listen()
         UpdateService.shared.start()
     }
     
@@ -346,6 +349,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     
     func applicationWillTerminate(_ notification: Notification) {
+        if let workshopListener { DistributedNotificationCenter.default().removeObserver(workshopListener) }
         // Tear down performance monitoring
         menuBarMonitor?.teardown()
         performanceMonitor?.stopSampling()

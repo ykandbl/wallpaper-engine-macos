@@ -60,6 +60,21 @@ Aurora/
 
 </details>
 
+### ターミナルからワークショップを使う
+
+新しい壁紙をダウンロードするには、アプリの**ワークショップ**でログインし、アカウントを記憶させてください。`WORKSHOP_ID` には作品 ID または Steam の作品 URL を指定します。
+
+```sh
+we="/Applications/Wallpaper Engine.app/Contents/MacOS/Wallpaper Engine"
+"$we" workshop open --days 1
+"$we" workshop list --days 7 --include "Audio responsive"
+"$we" workshop list --sort recent --page 2
+"$we" workshop apply "$WORKSHOP_ID"
+"$we" workshop status "$WORKSHOP_ID"
+```
+
+既定では今週人気の**シーン**を表示します。人気順の期間は `--days` で指定します。並べ替えには `recent`、`updated`、`subscribed`、`rated` も使えます。動画には `--type video` を追加します。結果は JSON です。シーンの `apply` は最初のフレームを待ち、`status` は適用中の作品の診断を返します。詳しくは `workshop --help` を参照してください。
+
 <a id="assets"></a>
 ## Windows 版の assets が必要なとき
 

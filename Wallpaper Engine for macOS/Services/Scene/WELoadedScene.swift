@@ -44,6 +44,7 @@ public struct WECameraParallaxSettings {
 
 public final class WELoadedScene {
     var diagnostics = SceneDiagnostics()
+    var perspective: ScenePerspectivePass?
     /// Camera parameters from scene.json.
     public let camera: WESceneCamera
     /// Orthographic projection dimensions.
@@ -59,6 +60,21 @@ public final class WELoadedScene {
     /// Loaded objects sorted by scene ID.
     public private(set) var objects: [WELoadedObject]
     let hasScriptedBones: Bool
+    var usesScriptModels = false
+    var tracksScriptPointer: Bool { hasScriptedBones || usesScriptModels || perspective != nil }
+    var dynamicModelLoader: ((WESceneObject, Int) throws -> WELoadedObject)?
+    var dynamicTextLoader: ((WESceneObject) throws -> WELoadedObject)?
+    var scriptEffectVisibility: [Int: [Int: Bool]] = [:]
+    var compositeSources: Set<Int> = []
+    var scriptPassWrites: [Int: [Int: [Int: [String: WESceneSettingValue]]]] = [:]
+    var scriptEffectWrites: [Int: [Int: [String: WESceneSettingValue]]] = [:]
+    func writePassConstant(objectID: Int, effect: Int, pass: Int, key: String, value: WESceneSettingValue) {
+        guard let obj = loadedObjectsByID[objectID],
+              obj.effects.indices.contains(effect), obj.effects[effect].passes.indices.contains(pass),
+              obj.effects[effect].passes[pass].constantValues[key] != nil else { return }
+        scriptPassWrites[objectID, default: [:]][effect, default: [:]][pass, default: [:]][key] = value
+    }
+
     private var loadedObjectsByID: [Int: WELoadedObject]
     /// Original decoded scene nodes with authoring-local transforms. This also
     /// includes payload-free groups that never produce a GPU object but can
@@ -70,6 +86,51 @@ public final class WELoadedScene {
     public let particleSystems: [WELoadedParticleSystem]
     /// Unified render order (image + particle objects sorted by scene ID).
     public private(set) var renderOrder: [RenderItem]
+    private(set) var compositionChildren: [Int: [Int]] = [:]
+
+    private var cutoutAnchors: [Int: Int] = [:]
+    private var anchorOrigins: [Int: SIMD3<Float>] = [:]
+
+    func cutoutParallaxOrigin(for id: Int) -> SIMD3<Float>? {
+        guard let anchor = cutoutAnchors[id] else { return nil }
+        return anchorOrigins[anchor]
+    }
+
+    private func rebuildImageGroups() {
+        cutoutAnchors = SceneObjectParentResolver.cutoutAnchors(in: sceneObjects)
+        anchorOrigins.removeAll(keepingCapacity: true)
+        for id in Set(cutoutAnchors.values) { anchorOrigins[id] = sceneObjectsByID[id]?.origin }
+
+        compositionChildren.removeAll(keepingCapacity: true)
+        let roots = Set(objects.compactMap { obj -> Int? in
+            guard obj.isPassthroughLayer, !obj.copyBackground, !obj.fullscreen,
+                  obj.materialPasses.count == 1, obj.materialPasses.first?.shader == "composelayer",
+                  !obj.effects.isEmpty, sceneObjectsByID[obj.id]?.colorBlendMode == 0 else { return nil }
+            return obj.id
+        })
+        guard !roots.isEmpty else { return }
+        var indices: [Int: Int] = [:]
+        var supported = Set<Int>()
+        let order = renderOrder.map { item -> Int in
+            switch item {
+            case .particle(let i): return particleSystems[i].objectId
+            case .image(let i):
+                let image = objects[i]
+                indices[image.id] = i
+                if !image.isPassthroughLayer, !image.fullscreen, image.scriptMeshStride == 0,
+                   image.materialPasses.count == 1, image.materialPasses.first?.shader == "genericimage4",
+                   image.materialPasses.first?.runtimeRenderTargetSlots.isEmpty == true,
+                   image.blendMode == .translucent, sceneObjectsByID[image.id]?.colorBlendMode == 0 {
+                    supported.insert(image.id)
+                }
+                return image.id
+            }
+        }
+        compositionChildren = WEPassthroughLayerRenderPolicy.imageGroups(
+            order: order, parents: sceneObjectsByID.compactMapValues { $0.parent },
+            containers: roots, supported: supported
+        ).mapValues { ids in ids.compactMap { indices[$0] } }
+    }
     /// Particle loading statistics.
     public let particleStats: ParticleLoadStats?
     /// Camera parallax settings from scene.json general section.
@@ -234,6 +295,7 @@ public final class WELoadedScene {
             }
         }
 
+        rebuildImageGroups()
         let animationSources: [(
             id: Int,
             name: String?,
@@ -339,6 +401,9 @@ public final class WELoadedScene {
                     overrides: overrides
                 )
                 ?? object.angles
+            if !anchorOrigins.isEmpty, anchorOrigins[object.id] != nil {
+                anchorOrigins[object.id] = origin
+            }
             localTransforms.append(.init(
                 origin: origin,
                 scale: scale,
@@ -574,6 +639,9 @@ public final class WELoadedScene {
                 scriptedLayerAlignments.removeValue(forKey: id)
                 scriptedLayerParallaxDepths.removeValue(forKey: id)
                 clonedObjectTemplateIDs.removeValue(forKey: id)
+                scriptEffectWrites.removeValue(forKey: id)
+                scriptPassWrites.removeValue(forKey: id)
+                scriptEffectVisibility.removeValue(forKey: id)
             }
             if objects.count != prevObjCount || sceneObjects.count != prevSceneCount {
                 changed = true
@@ -581,6 +649,37 @@ public final class WELoadedScene {
         }
 
         for creation in state.liveCreations where loadedObjectsByID[creation.id] == nil {
+            if creation.meshStride != 0 || creation.text != nil {
+                var object = WESceneObject(id: creation.id, name: creation.name, origin: creation.origin,
+                    scale: creation.scale, angles: creation.anglesRadians, visible: creation.visible,
+                    alpha: creation.alpha, image: creation.meshStride != 0 ? creation.asset : nil, color: creation.color)
+                object.size = SIMD2(Float(projection.width), Float(projection.height))
+                do {
+                    let loaded: WELoadedObject?
+                    if let text = creation.text {
+                        object.extras["text"] = .string(String(text.prefix(4096)))
+                        object.extras["font"] = .string(creation.font)
+                        object.extras["pointsize"] = .double(min(256, max(1, creation.pointSize)))
+                        loaded = try dynamicTextLoader?(object)
+                    } else {
+                        loaded = try dynamicModelLoader?(object, creation.meshStride)
+                    }
+                    guard let loaded else {
+                        diagnostics.record(.imageLayer, object: creation.id)
+                        continue
+                    }
+                    object.size = loaded.objectSize
+                    sceneObjects.append(object)
+                    sceneObjectsByID[object.id] = object
+                    objects.append(loaded)
+                    loadedObjectsByID[object.id] = loaded
+                    scriptedLayerParallaxDepths[object.id] = creation.parallaxDepth
+                    changed = true
+                } catch {
+                    diagnostics.record(.imageLayer, object: creation.id, reason: .classify(error))
+                }
+                continue
+            }
             let candidatePaths = Self.candidateDynamicAssetPaths(
                 asset: creation.asset,
                 workshopId: creation.workshopId
@@ -718,6 +817,13 @@ public final class WELoadedScene {
             }
         }
 
+        for (id, parent) in state.parents {
+            guard id != parent, parent == -1 || sceneObjectsByID[parent] != nil,
+                  let index = sceneObjects.firstIndex(where: { $0.id == id }) else { continue }
+            sceneObjects[index].parent = parent == -1 ? nil : parent
+            sceneObjectsByID[id] = sceneObjects[index]
+            changed = true
+        }
         if !state.orderedLayerIDs.isEmpty {
             var orderIndexByID: [Int: Int] = [:]
             for (idx, id) in state.orderedLayerIDs.enumerated() {
@@ -749,6 +855,7 @@ public final class WELoadedScene {
             sceneObjectOrder: sceneObjects
         )
         requiresRuntimeObjectRefreshEachFrame = true
+        rebuildImageGroups()
         structuralGeneration &+= 1
     }
 

@@ -113,6 +113,8 @@ public struct Particle: Sendable {
     public var oscillateAlphaState: OscillatorState = OscillatorState()
     public var oscillateSizeState: OscillatorState = OscillatorState()
     public var oscillatePositionState: OscillatorPositionState = OscillatorPositionState()
+    // Travel with the particle when dead slots are compacted.
+    fileprivate var turbulenceSample: SIMD2<Float> = .zero
 
     public init() {}
 }
@@ -273,6 +275,8 @@ public final class WEParticleSimulator: @unchecked Sendable {
 
     // Deterministic PRNG
     private var rng: WEParticleRNG
+    // Keep the emission, color and oscillator random streams unchanged.
+    private var turbulenceRNG: WEParticleRNG?
 
     // MARK: - Init
 
@@ -311,6 +315,9 @@ public final class WEParticleSimulator: @unchecked Sendable {
         // One sequence counter per initializer (only used by mapSequenceAroundControlPoint).
         self.sequenceCounters = [Int](repeating: 0, count: initializers.count)
         self.rng = WEParticleRNG(seed: seed)
+        if operators.contains(where: { if case .turbulence = $0 { return true }; return false }) {
+            turbulenceRNG = WEParticleRNG(seed: seed ^ 0x7475_7262)
+        }
 
         // Initialize control points (max 8 slots).
         // Mirrors Almamu/linux-wallpaperengine/src/WallpaperEngine/Render/Objects/CParticle.cpp:171-191.
@@ -1124,6 +1131,12 @@ public final class WEParticleSimulator: @unchecked Sendable {
                 )
                 p.velocity += vel
 
+            case .colorList(let colors):
+                if !colors.isEmpty {
+                    let index = Int(rng.randomFloat(min: 0, max: Float(colors.count)))
+                    p.color = colors[min(index, colors.count - 1)]
+                }
+
             case .colorRandom(let min, let max):
                 p.color = SIMD3<Float>(
                     rng.randomFloat(min: min.x, max: max.x),
@@ -1169,6 +1182,9 @@ public final class WEParticleSimulator: @unchecked Sendable {
         }
         p.color *= overrides.brightness
 
+        if let bits = turbulenceRNG?.nextUInt64() {
+            p.turbulenceSample = SIMD2(Float(bits & 0xffff), Float((bits >> 16) & 0xffff)) / 65535
+        }
         p.initialAlpha = p.alpha
         p.initialSize = p.size
         p.initialColor = p.color
@@ -1250,6 +1266,8 @@ public final class WEParticleSimulator: @unchecked Sendable {
 
     private func applyOperator(_ op: LoadedOperator, dt: Float) {
         switch op {
+        case .turbulence(let config):
+            applyTurbulence(config, dt: dt)
         case .movement(let config):
             applyMovement(config, dt: dt)
         case .alphaFade(let fadeInTime, let fadeOutTime):
@@ -1272,6 +1290,32 @@ public final class WEParticleSimulator: @unchecked Sendable {
             applyVortex(config, dt: dt)
         case .remapValue(let config):
             applyRemapValue(config, dt: dt)
+        }
+    }
+
+    // A force, not an extra position update: movement still controls when
+    // velocity takes effect, including the order authored in the document.
+    private func applyTurbulence(_ config: TurbulenceConfig, dt: Float) {
+        let planar = particleFlags & 4 == 0
+        let axes = config.mask * SIMD3<Float>(1, -1, planar ? 0 : 1)
+        guard activeCount > 0, overrides.speed != 0, axes != .zero,
+              config.speed != 0...0 else { return }
+        let time = systemAge * config.timeScale
+        for i in 0..<activeCount {
+            let sample = particles[i].turbulenceSample
+            let speed = config.speed.lowerBound + sample.x * (config.speed.upperBound - config.speed.lowerBound)
+            let phase = config.phase.lowerBound + sample.y * (config.phase.upperBound - config.phase.lowerBound)
+            var p = particles[i].position * SIMD3<Float>(1, -1, 1) * config.scale
+            p.z += time + phase
+            // Reject invalid/overflowed coordinates before indexing the noise table.
+            guard abs(p.x) < 1e9, abs(p.y) < 1e9, abs(p.z) < 1e9 else { continue }
+            let flow = planar ? WESimplexNoise.planarCurl(p) : WESimplexNoise.curlNoise(p)
+            let length = simd_length(flow)
+            guard length > 0.00001 else { continue }
+            let velocity = particles[i].velocity + (flow / length) * axes * (speed * overrides.speed * dt)
+            if velocity.x.isFinite && velocity.y.isFinite && velocity.z.isFinite {
+                particles[i].velocity = velocity
+            }
         }
     }
 

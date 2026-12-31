@@ -2,6 +2,229 @@ import XCTest
 @testable import WallpaperEngineMacSourcesUnderTest
 
 final class SceneScriptHostRuntimeTests: XCTestCase {
+    func testMaterialWritesKeepPassIndexAndSnapshotVectorValues() throws {
+        let engine = ScriptEngine()
+        let canvas = SIMD2<Float>(640, 480)
+        let trigger = layer(id: 7, name: "Trigger")
+        var source = layer(id: 9, name: "Buffer")
+        source["effects"] = [["name": "Field", "visible": true,
+                              "materials": [["point", "level"], ["point", "ink"]]] as [String: Any]]
+        engine.configureSceneLayers([trigger, source], canvasSize: canvas)
+        let handle = engine.createPropertyScript(
+            source: """
+            export function init() {
+                const fx = thisScene.getLayer('Buffer').getEffect(0);
+                if (fx.getMaterial(2) !== null || fx.getMaterial(-1) !== null) return;
+                const a = fx.getMaterial(0), b = fx.getMaterial(1);
+                if (a !== fx.getMaterial(0) || a === b) return;
+                const v = new Vec4(2, 3, 4, 5);
+                a.point = v;
+                v.w = 7;
+                b.point = v;
+                b.ink = new Vec2(0.5, -1);
+                a.level = 0.25;
+                a.level = NaN;
+                b.undeclared = 1;
+                b.ink = new Vec2(Infinity, 0);
+            }
+            """, scriptProperties: [:], initialValue: true, layerSeed: trigger, canvasSize: canvas, property: .visible
+        )
+        engine.initializeLayerIfNeeded(handle: handle, time: 0, deltaTime: 0.02, fps: 50)
+        let writes = engine.drainPassWrites()
+        XCTAssertEqual(writes.map { $0.0 }, [9, 9, 9, 9])
+        XCTAssertEqual(writes.map { $0.1 }, [0, 0, 0, 0])
+        XCTAssertEqual(writes.map { $0.2 }, [0, 1, 1, 0])
+        XCTAssertEqual(writes.map { $0.3 }, ["point", "point", "ink", "level"])
+        XCTAssertEqual(writes.map { $0.4 }, [
+            .string("2.0 3.0 4.0 5.0"), .string("2.0 3.0 4.0 7.0"), .string("0.5 -1.0"), .double(0.25)
+        ])
+        XCTAssertTrue(engine.drainPassWrites().isEmpty)
+        XCTAssertTrue(engine.drainEffectWrites().isEmpty)
+    }
+
+    func testHiddenLayerRequiresExplicitUseAndSupportedGraph() {
+        let size = SIMD2<Float>(512, 256)
+        let hidden = WESceneObject(id: 3, size: size, visible: false, image: "source",
+                                   effects: [.init(id: 4, file: "field")])
+        func sources(_ ref: Int, _ texture: String, source: WESceneObject, accept: Bool = true) -> Set<Int> {
+            let consumer = WESceneObject(
+                id: 5, image: "consumer",
+                effects: [.init(id: 6, file: "sample", passes: [.init(textures: [nil, texture])])],
+                extras: ["dependencies": .array([.int(ref)])]
+            )
+            return WEEffectDocument.compositeSourceIDs(in: [source, consumer]) { accept && $0 == "field" }
+        }
+        let name = "_rt_imageLayerComposite_3_a"
+        XCTAssertEqual(sources(3, name, source: hidden), [3])
+        XCTAssertTrue(sources(3, name, source: hidden, accept: false).isEmpty)
+        XCTAssertTrue(sources(3, "_rt_imageLayerComposite_3_b", source: hidden).isEmpty)
+        XCTAssertTrue(sources(4, name, source: hidden).isEmpty)
+        var other = hidden
+        other.visible = true
+        XCTAssertTrue(sources(3, name, source: other).isEmpty)
+        other = hidden
+        other.effects = []
+        XCTAssertTrue(sources(3, name, source: other).isEmpty)
+        other = hidden
+        other.size.x = 8192
+        XCTAssertTrue(sources(3, name, source: other).isEmpty)
+    }
+
+    func testRetainedCompositeRejectsAliasingAndUnsupportedTargets() {
+        let graph = WEEffectDocument(passes: [
+            .init(material: "generate", target: "low"),
+            .init(material: "resample", target: "sheet", bind: [.init(name: "low", index: 0)]),
+            .init(material: "copy", bind: [.init(name: "sheet", index: 0)])
+        ], fbos: [
+            .init(name: "sheet", scale: 1, format: "rgba8888", unique: true),
+            .init(name: "low", scale: 2, format: "rgba16161616f", unique: true)
+        ])
+        XCTAssertTrue(graph.supportsRetainedComposite)
+        var other = graph
+        other.passes?[1].bind = [.init(name: "sheet", index: 0)]
+        XCTAssertFalse(other.supportsRetainedComposite)
+        other = graph
+        other.passes?[2].target = "sheet"
+        XCTAssertFalse(other.supportsRetainedComposite)
+        other = graph
+        other.fbos?[1].format = "unknown"
+        XCTAssertFalse(other.supportsRetainedComposite)
+        other = graph
+        other.fbos?[0].unique = false
+        XCTAssertFalse(other.supportsRetainedComposite)
+        other = graph
+        other.fbos?[0].name = "low"
+        XCTAssertFalse(other.supportsRetainedComposite)
+    }
+
+    func testNamedEffectWritesFollowCursorAndKeepMaterialPropertiesSeparate() throws {
+        let engine = ScriptEngine()
+        let canvas = SIMD2<Float>(640, 480)
+        let trigger = layer(id: 7, name: "Trigger")
+        var target = layer(id: 9, name: "108")
+        target["effects"] = [["name": "", "visible": true], ["name": "光晕", "visible": false]]
+        engine.configureSceneLayers([trigger, target], canvasSize: canvas)
+        let handle = engine.createPropertyScript(
+            source: """
+            let fx;
+            export function init() {
+                const target = thisScene.getLayer('108');
+                if (target.getEffect('missing') !== null) return;
+                fx = target.getEffect('光晕');
+                if (fx.visible || fx !== target.getEffect(1)) fx = null;
+            }
+            export function cursorEnter() { fx.visible = true; fx.setMaterialProperty('visible', 0.5); }
+            export function cursorLeave() { if (fx.visible) fx.visible = false; }
+            """, scriptProperties: [:], initialValue: true, layerSeed: trigger, canvasSize: canvas, property: .visible
+        )
+        engine.initializeLayerIfNeeded(handle: handle, time: 0, deltaTime: 0.02, fps: 50)
+        engine.dispatchCursorEvent(handle: handle, name: "cursorEnter", worldPosition: .zero)
+        let writes = engine.drainEffectWrites()
+        let show = try XCTUnwrap(writes.first)
+        XCTAssertEqual(show.0, 9)
+        XCTAssertEqual(show.1, 1)
+        XCTAssertNil(show.2)
+        XCTAssertEqual(show.3, 1)
+        XCTAssertEqual(writes.last?.2, "visible")
+        XCTAssertEqual(writes.last?.3, 0.5)
+        engine.dispatchCursorEvent(handle: handle, name: "cursorLeave", worldPosition: .zero)
+        let hide = try XCTUnwrap(engine.drainEffectWrites().first)
+        XCTAssertNil(hide.2)
+        XCTAssertEqual(hide.3, 0)
+        XCTAssertTrue(engine.drainEffectWrites().isEmpty)
+    }
+
+    func testBooleanBindingReseedsPassThroughScriptOnlyWhenRequested() {
+        let engine = ScriptEngine()
+        let canvas = SIMD2<Float>(640, 480)
+        let root = layer(id: 7, name: "Root")
+        engine.configureSceneLayers([root], canvasSize: canvas)
+        let handle = engine.createPropertyScript(
+            source: "export function init(v) { return v; } export function update(v) { return v; }",
+            scriptProperties: [:], initialValue: true, layerSeed: root, canvasSize: canvas, property: .visible
+        )
+        for (i, value) in [false, true, nil, false].enumerated() {
+            engine.setPropertyScriptProperties(handle: handle, values: [:], visibility: value)
+            engine.tickLayer(handle: handle, time: Double(i), deltaTime: 0.02, fps: 50)
+            XCTAssertEqual(engine.propertyValue(handle: handle, property: .visible), .bool(i == 1 || i == 2))
+        }
+    }
+
+    func testModelLayerStreamsFollowUpdatesAndDestroy() throws {
+        let engine = ScriptEngine()
+        let canvas = SIMD2<Float>(640, 480)
+        let root = layer(id: 7, name: "Root")
+        engine.configureSceneLayers([root], canvasSize: canvas)
+        let handle = engine.createPropertyScript(
+            source: #"""
+            let model, child, frame = 0;
+            export function init() {
+                const input = new Float32Array(26);
+                input[2] = 7;
+                model = thisScene.createModelData({shapes:[{
+                    vertexFormat:[IModelData.POSITION,IModelData.NORMAL,IModelData.UV],
+                    vertexBuffer:input.subarray(2), material:engine.registerAsset("materials/mesh.json",true)
+                }]});
+                child = thisScene.createLayer({model:model});
+                child.setParent(thisScene.getLayerByID("7"), false);
+                thisLayer.getEffect(0).setMaterialProperty("mix", 0.5);
+            }
+            export function update(value) {
+                if (++frame === 1) {
+                    const data = new Float32Array(24);
+                    data[0] = 19;
+                    model.applyData({vertexBuffer:data});
+                } else thisScene.destroyLayer(child);
+                return value;
+            }
+            """#, scriptProperties: [:], initialValue: true, layerSeed: root,
+            canvasSize: canvas, property: .visible
+        )
+        engine.initializeLayerIfNeeded(handle: handle, time: 0, deltaTime: 0.02, fps: 50)
+        let first = engine.drainStructuralChanges()
+        let mesh = try XCTUnwrap(first.liveCreations.first)
+        XCTAssertEqual(mesh.meshStride, 8)
+        XCTAssertEqual(mesh.asset, "materials/mesh.json")
+        XCTAssertEqual(first.parents[mesh.id], 7)
+        XCTAssertEqual(engine.drainEffectWrites().first?.3, 0.5)
+        XCTAssertTrue(engine.drainEffectWrites().isEmpty)
+        func initialX() -> Float? {
+            engine.withModelVertices(id: mesh.id, stride: 8) { $0.load(as: Float.self) }
+        }
+        XCTAssertEqual(initialX(), 7)
+        engine.tickLayer(handle: handle, time: 1, deltaTime: 0.02, fps: 50)
+        XCTAssertEqual(initialX(), 19)
+        engine.tickLayer(handle: handle, time: 2, deltaTime: 0.02, fps: 50)
+        XCTAssertNil(initialX())
+        XCTAssertTrue(engine.drainStructuralChanges().destroyedLayerIDs.contains(mesh.id))
+    }
+
+    func testLocalModelPreferencesRoundTripInSeparateVM() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let url = tmp.appendingPathComponent("state.json")
+        let source = layer(id: 2, name: "Control")
+        let canvas = SIMD2<Float>(100, 100)
+        for iteration in 0...1 {
+            let engine = ScriptEngine()
+            engine.configureSceneLayers([source], canvasSize: canvas)
+            engine.configureLocalStorage(at: url)
+            let handle = engine.createPropertyScript(
+                source: #"""
+                export function init() {
+                    const previous = localStorage.get("setup");
+                    thisScene.createLayer(previous && previous.active ? "restored" : "first");
+                    localStorage.set("setup", {active:true});
+                }
+                """#, scriptProperties: [:], initialValue: true, layerSeed: source,
+                canvasSize: canvas, property: .visible
+            )
+            engine.initializeLayerIfNeeded(handle: handle, time: 0, deltaTime: 0.02, fps: 50)
+            XCTAssertEqual(engine.drainStructuralChanges().createdLayers.first?.asset, iteration == 0 ? "first" : "restored")
+            if iteration == 0 { engine.saveLocalStorageIfNeeded() }
+        }
+    }
+
     func testIdenticalPropertySourceSharesFactoryButKeepsInstanceStateIsolated() {
         let engine = ScriptEngine()
         let source = #"""

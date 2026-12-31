@@ -17,6 +17,7 @@ import simd
 
 public enum LoadedOperator: Equatable, Sendable {
     case movement(MovementConfig)
+    case turbulence(TurbulenceConfig)
     case alphaFade(fadeInTime: Float, fadeOutTime: Float)
     case sizeChange(startSize: Float, endSize: Float, startTime: Float, endTime: Float)
     case colorChange(startColor: SIMD3<Float>, endColor: SIMD3<Float>, startTime: Float, endTime: Float)
@@ -27,6 +28,16 @@ public enum LoadedOperator: Equatable, Sendable {
     case controlPointAttract(ControlPointAttractConfig)
     case vortex(VortexConfig)
     case remapValue(RemapValueConfig)
+}
+
+/// Spatial frequency and elapsed-time rate of the flow field. Speed and
+/// phase are sampled once per particle, not once per rendered frame.
+public struct TurbulenceConfig: Equatable, Sendable {
+    let scale: Float
+    let timeScale: Float
+    let speed: ClosedRange<Float>
+    let phase: ClosedRange<Float>
+    let mask: SIMD3<Float>
 }
 
 // MARK: - RemapValueConfig
@@ -158,12 +169,18 @@ public struct MovementConfig: Equatable, Sendable {
 public enum WEParticleOperatorParser {
 
     /// Parse a list of raw operators into typed LoadedOperator values.
-    /// Unrecognized operator names are skipped with a warning log.
-    public static func parse(_ operators: [WEParticleOperator]) -> [LoadedOperator] {
+    /// The loader reports skipped operators without passing authored strings
+    /// (which could contain arbitrary paths or private text) to diagnostics.
+    public static func parse(
+        _ operators: [WEParticleOperator],
+        onUnsupported: () -> Void = {}
+    ) -> [LoadedOperator] {
         var result: [LoadedOperator] = []
         for op in operators {
             if let loaded = parseSingle(op) {
                 result.append(loaded)
+            } else {
+                onUnsupported()
             }
         }
         return result
@@ -174,6 +191,27 @@ public enum WEParticleOperatorParser {
         let props = op.properties
 
         switch name {
+        case "turbulence":
+            // Missing settings use defaults; invalid numeric input must not
+            // reach the noise lattice's float-to-integer conversions.
+            func number(_ key: String, _ fallback: Float) -> Float {
+                guard props[key] != nil else { return fallback }
+                return extractFloat(props, key: key) ?? .nan
+            }
+            let scale = number("scale", 0.01)
+            let timeScale = number("timescale", 1)
+            let lo = number("speedmin", 0)
+            let hi = number("speedmax", lo)
+            let a = number("phasemin", 0)
+            let b = number("phasemax", a)
+            let mask = props["mask"] == nil ? SIMD3<Float>(repeating: 1) : extractVec3(props, key: "mask")
+            guard let mask, [scale, timeScale, lo, hi, hi - lo, a, b, b - a,
+                             mask.x, mask.y, mask.z].allSatisfy({ $0.isFinite }) else { return nil }
+            return .turbulence(TurbulenceConfig(
+                scale: scale, timeScale: timeScale, speed: min(lo, hi)...max(lo, hi),
+                phase: min(a, b)...max(a, b), mask: mask
+            ))
+
         case "movement":
             let drag = extractFloat(props, key: "drag") ?? 0
             let gravity = extractVec3(props, key: "gravity") ?? .zero
@@ -298,8 +336,6 @@ public enum WEParticleOperatorParser {
             ))
 
         default:
-            // R6.12: Skip unrecognized operator names with warning
-            print("[WEParticleOperatorParser] Warning: Unrecognized operator '\(op.name)', skipping")
             return nil
         }
     }

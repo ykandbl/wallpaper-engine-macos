@@ -54,6 +54,7 @@ public enum SceneObjectParentResolver {
     /// therefore must be converted to world space here.
     private static func supportsParentTransform(_ object: WESceneObject) -> Bool {
         object.image != nil || object.particle != nil || isTextObject(object)
+            || object.extras["model"]?.resolvedStringValue?.lowercased().hasSuffix(".mdl") == true
     }
 
     /// Scene graph nodes that participate in the regular layer transform
@@ -562,6 +563,32 @@ public enum SceneObjectParentResolver {
             result[object.id] = encounteredCycle ? localMatrix : worldMatrix
         }
         return result
+    }
+
+    /// Only cutouts in a named attachment branch share a parallax origin.
+    /// A sibling backdrop under the same folder is still an independent layer.
+    /// Compute the topology once; the origin itself may move every frame.
+    static func cutoutAnchors(in objects: [WESceneObject]) -> [Int: Int] {
+        let parents = Set(objects.compactMap { attachmentName(for: $0) == nil ? nil : $0.parent })
+        guard !parents.isEmpty else { return [:] }
+        let byID = Dictionary(objects.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        var anchors: [Int: Int] = [:]
+        for object in objects where object.image != nil {
+            var node = object
+            var seen = Set<Int>()
+            var attached = false
+            while seen.insert(node.id).inserted {
+                attached = attached || (node.image != nil && parents.contains(node.id))
+                guard let parentID = node.parent else {
+                    if attached { anchors[object.id] = node.id }
+                    break
+                }
+                guard let parent = byID[parentID], parent.sound == nil,
+                      !parent.disablepropagation else { break }
+                node = parent
+            }
+        }
+        return anchors
     }
 
     private static func attachmentName(for object: WESceneObject) -> String? {

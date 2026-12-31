@@ -19,6 +19,7 @@ public enum LoadedInitializer: Equatable, Sendable {
     case lifetimeRandom(min: Float, max: Float)
     case sizeRandom(min: Float, max: Float, exponent: Float)
     case velocityRandom(min: SIMD3<Float>, max: SIMD3<Float>)
+    case colorList([SIMD3<Float>])
     case colorRandom(min: SIMD3<Float>, max: SIMD3<Float>)  // normalized 0-1
     case rotationRandom(min: SIMD3<Float>, max: SIMD3<Float>)
     case angularVelocityRandom(min: SIMD3<Float>, max: SIMD3<Float>)
@@ -130,6 +131,14 @@ public enum WEParticleInitializerParser {
             let min = extractVec3(props, key: "min") ?? .zero
             let max = extractVec3(props, key: "max") ?? .zero
             return .velocityRandom(min: min, max: max)
+
+        case "colorlist":
+            // Unlike colorrandom, these are normalized triples. Draw a whole
+            // swatch at spawn instead of sampling RGB channels independently.
+            guard case .array(let values) = props["colors"] else { return nil }
+            let colors = values.compactMap { WEParticleValueExtractor.vec3Value(from: $0) }
+                .filter { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }
+            return colors.isEmpty ? nil : .colorList(colors)
 
         case "colorrandom":
             // R5.1: colorRandom min/max are in 0-255 range, normalize to 0-1

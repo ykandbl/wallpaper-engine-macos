@@ -36,9 +36,45 @@ final class WorkshopModel: ObservableObject {
     private var resolvedAccount = ""
     var browseURL: URL { filters.url(query: submitted, page: page) }
     var direct: Bool { WorkshopItem.parseID(submitted) != nil }
-    var busy: Bool { download != nil || preparing }
+    var busy: Bool { download != nil || preparing || commandDownload != nil }
 
+
+    // Keep interactive sign-in, GUI downloads and CLI downloads mutually exclusive.
+    private var commandDownload: Task<WEWallpaper, Error>?
+    func fetchCommand(id: String, kind: String, connected: @escaping () -> Bool) async throws -> WEWallpaper {
+        let local = WorkshopDownload.localFolder(id: id, library: WallpaperLibrary.directoryURL) != nil
+        guard local || (!saved.isEmpty && WorkshopDownload.installed) else { throw WorkshopError.signIn }
+        let login = WorkshopLogin(account: local ? "" : saved, useSaved: !local)
+        let item = WorkshopItem(id: id, title: "Steam Workshop · " + id, preview: nil, bytes: 0, kind: kind)
+        active = item
+        problem = nil
+        progress = nil
+        status = String(localized: "Checking local files and connecting to Steam…")
+        let job = Task {
+            try await WorkshopDownload.fetch(item: item, install: false, login: login, expectedKind: kind) { _ in }
+        }
+        commandDownload = job
+        let watcher = Task {
+            while !Task.isCancelled {
+                if !connected() { job.cancel(); return }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+        defer {
+            watcher.cancel()
+            commandDownload = nil
+            active = nil
+            status = ""
+        }
+        let result = try await job.value
+        try Task.checkCancellation()
+        guard !job.isCancelled else { throw CancellationError() }
+        return result
+    }
+
+    private(set) var requestedFilters = WorkshopFilters()
     func browse(_ target: Int = 1, submit: Bool = true, debounce: Bool = false) {
+        requestedFilters = filters
         fetch?.cancel()
         if submit { submitted = query.trimmingCharacters(in: .whitespacesAndNewlines) }
         page = max(1, target)
@@ -261,6 +297,7 @@ final class WorkshopModel: ObservableObject {
     }
 
     func cancel() {
+        commandDownload?.cancel()
         installer?.cancel()
         preparing = false
         showingLogin = false
@@ -578,7 +615,8 @@ struct WorkshopView: View {
         }
         .padding(.vertical,5)
         .onAppear { if model.items.isEmpty && !model.loading { model.browse() } }
-        .onChange(of:model.filters) { _ in
+        .onChange(of:model.filters) { filters in
+            guard filters != model.requestedFilters else { return }
             if model.direct { model.query = ""; model.browse(debounce:true) }
             else { model.browse(submit:false,debounce:true) }
         }
@@ -637,7 +675,7 @@ struct WorkshopView: View {
                 Text("Most recent").tag("mostrecent")
                 Text("Most subscribed").tag("totaluniquesubscribers")
                 Text("Last updated").tag("lastupdated")
-                Text("Top rated").tag("totalvotes")
+                Text("Top rated").tag("toprated")
             }.labelsHidden().frame(width:126)
             if model.filters.sort == "trend" {
                 Picker("Time period", selection:$model.filters.days) {

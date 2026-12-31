@@ -11,6 +11,46 @@ import XCTest
 @testable import WallpaperEngineMacSourcesUnderTest
 
 final class ShaderHLSLScalarVectorMaxTests: XCTestCase {
+    func testNarrowingOnlyAfterMatchingShaderDiagnostic() throws {
+        let shader = """
+        #version 330
+        varying vec4 packedUV;
+        vec2 rotateVec2(vec2 point, float angle) { return point; }
+        void main() {
+            vec2 uv = rotateVec2(packedUV, 0.5);
+            vec3 color = texSample2D(tex, frac(uv)); // sample
+        }
+        """
+        let rotate = "ERROR: /tmp/a.frag:5: 'rotateVec2' : no matching overloaded function found"
+        let sample = "ERROR: /tmp/a.frag:6: '=' : cannot convert from ' global 4-component vector of float' to ' temp 3-component vector of float'"
+        let first = try XCTUnwrap(WPEShaderPreprocessor.compatibilityRetry(shader, diagnostics: rotate))
+        XCTAssertEqual(first, shader.replacingOccurrences(of: "(packedUV,", with: "(packedUV.xy,"))
+        let second = try XCTUnwrap(WPEShaderPreprocessor.compatibilityRetry(first, diagnostics: sample))
+        XCTAssertEqual(second, first.replacingOccurrences(of: "frac(uv));", with: "frac(uv)).rgb;"))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(first, diagnostics: rotate))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(second, diagnostics: sample))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(shader, diagnostics: "unrelated"))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(shader.replacingOccurrences(of: "vec4 packedUV", with: "vec2 packedUV"), diagnostics: rotate))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(shader.replacingOccurrences(of: "frac(uv));", with: "uv) + vec3(1);"), diagnostics: sample))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(shader, diagnostics: sample.replacingOccurrences(of: ":6:", with: ":5:")))
+    }
+
+    func testMultiplyRetryRequiresMatchingTypeAndLine() {
+        let source = "#version 330\nvoid main() {\r\n  gain *= (depth < limit) * 2.0;\r\n  vec2 uv = point * scale * 0.5;\n}"
+        func error(_ line: Int, _ types: String) -> String {
+            "ERROR: /tmp/test.vert:\(line): '*' :  wrong operand types: no operation '*' exists that takes a left-hand operand of type ' temp \(types)'"
+        }
+        let mask = "bool' and a right operand of type ' const float"
+        let vector = "4-component vector of float' and a right operand of type ' uniform 2-component vector of float"
+        XCTAssertEqual(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: error(3, mask)),
+                       source.replacingOccurrences(of: "(depth", with: "float(depth"))
+        XCTAssertEqual(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: error(4, vector)),
+                       source.replacingOccurrences(of: "point *", with: "point.xy *"))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: error(4, mask)))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: error(3, vector)))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: error(99, vector)))
+    }
+
     func testScalarFirstVectorSwizzleIsReorderedWithoutSwapMacro() throws {
         let source = """
         varying vec4 v_Color;
@@ -128,6 +168,23 @@ final class ShaderHLSLScalarVectorMaxTests: XCTestCase {
             .contains("420pack"))
         XCTAssertFalse(try XCTUnwrap(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: scalar))
             .contains("mix(float"))
+    }
+
+    func testReciprocalRootRetryOnlyOnMissingIntrinsic() throws {
+        let source = """
+        #version 330
+        out vec4 color;
+        void main() {
+            vec2 delta = vec2(1.0, 2.0);
+            float r = rsqrt(max(.0004, dot(delta, delta)));
+            color = vec4(rsqrt(delta), r, 1.0);
+        }
+        """
+        let diagnostic = "'rsqrt' : no matching overloaded function found"
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: "unrelated syntax error"))
+        XCTAssertNil(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: "'my_rsqrt' : no matching overloaded function"))
+        let result = try XCTUnwrap(WPEShaderPreprocessor.compatibilityRetry(source, diagnostics: diagnostic))
+        try assertGlslangAccepts(result, context: "scalar and vector reciprocal square roots")
     }
 
     private func assertGlslangAccepts(_ source: String, context: String) throws {

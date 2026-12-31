@@ -33,12 +33,25 @@ public enum ConditionEvaluator {
 
     /// Parsed form of a condition expression.
     /// `nil` represents "always visible" (empty string or unparseable).
-    public enum Parsed: Equatable {
+    public indirect enum Parsed: Equatable {
         case truthy(key: String)
         case notTruthy(key: String)
         case equals(key: String, literal: String)
         case notEquals(key: String, literal: String)
         case constant(Bool)
+        case all([Parsed])
+        case any([Parsed])
+        case comparison(key: String, op: String, bound: Double)
+
+        var dependencies: Set<String> {
+            switch self {
+            case .truthy(let key), .notTruthy(let key), .equals(let key, _),
+                 .notEquals(let key, _), .comparison(let key, _, _): return [key]
+            case .all(let parts), .any(let parts):
+                return parts.reduce(into: []) { $0.formUnion($1.dependencies) }
+            case .constant: return []
+            }
+        }
     }
 
     /// Parse an expression. Returns nil on empty input or grammar
@@ -50,6 +63,51 @@ public enum ConditionEvaluator {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return nil }
 
+        guard trimmed.utf8.count <= 4096 else { return nil }
+        return expression(trimmed, depth: 0)
+    }
+
+    // Whitelist only property comparisons. Do not evaluate author text as JS.
+    private static func expression(_ raw: String, depth: Int) -> Parsed? {
+        guard depth < 32 else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.contains("(") || trimmed.contains(")") || trimmed.contains("|") || trimmed.contains("&") {
+            var level = 0
+            var quote: Character?
+            var ands: [String.Index] = [], ors: [String.Index] = []
+            var i = trimmed.startIndex
+            while i < trimmed.endIndex {
+                let c = trimmed[i]
+                if quote != nil {
+                    if quote == c { quote = nil }
+                } else if c == "'" || c == "\"" { quote = c }
+                else if c == "(" { level += 1 }
+                else if c == ")" { level -= 1; if level < 0 { return nil } }
+                else if level == 0 && (c == "|" || c == "&") {
+                    let next = trimmed.index(after: i)
+                    guard next < trimmed.endIndex, trimmed[next] == c else { return nil }
+                    if c == "|" { ors.append(i) } else { ands.append(i) }
+                    i = next
+                }
+                i = trimmed.index(after: i)
+            }
+            guard level == 0, quote == nil else { return nil }
+            let splits = ors.isEmpty ? ands : ors
+            if !splits.isEmpty {
+                var parts: [Parsed] = []
+                var start = trimmed.startIndex
+                for end in splits + [trimmed.endIndex] {
+                    guard let part = expression(String(trimmed[start..<end]), depth: depth + 1) else { return nil }
+                    parts.append(part)
+                    if end != trimmed.endIndex { start = trimmed.index(end, offsetBy: 2) }
+                }
+                return ors.isEmpty ? .all(parts) : .any(parts)
+            }
+            if trimmed.first == "(", trimmed.last == ")" {
+                return expression(String(trimmed.dropFirst().dropLast()), depth: depth + 1)
+            }
+        }
         if trimmed == "true" { return .constant(true) }
         if trimmed == "false" { return .constant(false) }
 
@@ -61,19 +119,23 @@ public enum ConditionEvaluator {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
-        // Equality form — split once on "==" or "!=". Both halves trimmed.
-        let equalityRange = expression.range(of: "!=")
+        // Match the longest spelling first; otherwise !== leaves a stray "=" in the literal.
+        let equalityRange = expression.range(of: "!==")
+            ?? expression.range(of: "===")
+            ?? expression.range(of: "!=")
             ?? expression.range(of: "==")
         if let equalityRange {
             let operatorText = String(expression[equalityRange])
-            if operatorText == "!=" { inverted.toggle() }
+            if operatorText.hasPrefix("!") { inverted.toggle() }
             let lhs = String(expression[..<equalityRange.lowerBound])
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            let rhs = String(expression[equalityRange.upperBound...])
+            var rhs = String(expression[equalityRange.upperBound...])
                 .trimmingCharacters(in: .whitespacesAndNewlines)
 
+            let quoted = rhs.count >= 2 && (rhs.first == "'" || rhs.first == "\"") && rhs.first == rhs.last
+            if quoted { rhs = String(rhs.dropFirst().dropLast()) }
             guard let key = parseKeyDotValue(lhs),
-                  isValidLiteral(rhs)
+                  quoted || isValidLiteral(rhs)
             else {
                 emitInvalidExprWarning(raw)
                 return nil
@@ -81,6 +143,15 @@ public enum ConditionEvaluator {
             return inverted
                 ? .notEquals(key: key, literal: rhs)
                 : .equals(key: key, literal: rhs)
+        }
+
+        for op in [">=", "<=", ">", "<"] {
+            guard let range = expression.range(of: op) else { continue }
+            let name = expression[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+            let number = expression[range.upperBound...].trimmingCharacters(in: .whitespaces)
+            guard !inverted, let key = parseKeyDotValue(name), let bound = Double(number),
+                  bound.isFinite else { return nil }
+            return .comparison(key: key, op: op, bound: bound)
         }
 
         // Truthy form — `<key>.value`
@@ -97,6 +168,25 @@ public enum ConditionEvaluator {
         values: [String: WEPropertyValue]
     ) -> Bool {
         switch parsed {
+        case .all(let parts): return parts.allSatisfy { evaluateParsed($0, values: values) }
+        case .any(let parts): return parts.contains { evaluateParsed($0, values: values) }
+        case .comparison(let key, let op, let bound):
+            let number: Double
+            switch values[key] {
+            case .float(let v): number = v
+            case .int(let v): number = Double(v)
+            case .string(let v):
+                guard let value = Double(v) else { return true }
+                number = value
+            default: return true
+            }
+            switch op {
+            case ">": return number > bound
+            case "<": return number < bound
+            case ">=": return number >= bound
+            case "<=": return number <= bound
+            default: return true
+            }
         case .truthy(let key):
             guard let v = values[key] else {
                 emitMissingKeyWarning(key)

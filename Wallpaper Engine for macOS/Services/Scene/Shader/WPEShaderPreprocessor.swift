@@ -138,6 +138,7 @@ public enum WPEShaderPreprocessor {
         // unrelated read-only inputs and helper functions remain untouched.
         if input.stage == .fragment {
             source = polyfillMutableFragmentInputs(source)
+            source = packFragmentScalars(source)
         }
 
         // Step 3: Replace gl_FragColor → out_FragColor
@@ -150,19 +151,111 @@ public enum WPEShaderPreprocessor {
         return Output(glsl330: header + source)
     }
 
+    // SPIRV-Cross otherwise emits a separate Metal buffer for each scalar.
+    // Only coalesce plain, unconditional declarations; never move a uniform
+    // across a preprocessor branch or merge two existing uniform blocks.
+    static func packFragmentScalars(_ source: String) -> String {
+        guard source.contains("uniform float"), !source.contains("std140"),
+              let declaration = try? NSRegularExpression(
+                pattern: #"(?m)^[ \t]*uniform[ \t]+float[ \t]+([a-zA-Z_]\w*)[ \t]*;[ \t]*(?://[^\r\n]*)?\r?$"#
+              ) else { return source }
+        let text = source as NSString
+        let matches = declaration.matches(in: source, range: NSRange(location: 0, length: text.length))
+        guard matches.count > 31, let first = matches.first, let last = matches.last,
+              !text.substring(with: NSUnionRange(first.range, last.range)).contains("#") else { return source }
+        let fields = matches.map { "float " + text.substring(with: $0.range(at: 1)) + ";" }
+        let output = NSMutableString(string: source)
+        for match in matches.reversed() { output.deleteCharacters(in: match.range) }
+        output.insert("layout(std140) uniform WEFragmentParameters { " +
+                      fields.joined(separator: " ") + " };", at: first.range.location)
+        return output as String
+    }
+
     // MARK: - Internal steps (visible for testing)
 
     /// Retry only shaders rejected for these HLSL conversions. Leave working
     /// GLSL, including author-defined overloads, on its original compile path.
-    static func compatibilityRetry(_ source: String, diagnostics: String) -> String? {
+    static func compatibilityRetry(_ source: String, diagnostics: String, lighting: String? = nil) -> String? {
         let version = "#version 330\n"
         guard source.hasPrefix(version) else { return nil }
+        if diagnostics.contains("'PerformLighting_V1' : no matching overloaded function"),
+           let lighting, source.contains("vec3 ComputePBRLightShadow("),
+           !source.contains("vec3 PerformLighting_V1("), let main = source.range(of: "void main()") {
+            return String(source[..<main.lowerBound]) + lighting + source[main.lowerBound...]
+        }
+        // HLSL can pass packed UVs to a two-component helper and discard
+        // texture alpha on assignment. Only narrow the rejected expression.
+        for error in diagnostics.components(separatedBy: "\n") where error.hasPrefix("ERROR:") {
+            let rotate = error.contains("'rotateVec2' : no matching overloaded function")
+            let sample = error.contains("'='") && error.contains("cannot convert from")
+                && error.contains("4-component vector of float' to ' temp 3-component vector of float'")
+            guard rotate || sample,
+                  let location = error.components(separatedBy: rotate ? ": 'rotateVec2'" : ": '='").first,
+                  let number = Int(location.split(separator: ":").last ?? ""), number > 0 else { continue }
+            var lines = source.components(separatedBy: "\n")
+            guard number <= lines.count else { continue }
+            let line = lines[number - 1]
+            if rotate {
+                guard source.range(of: #"(?m)^\s*vec2\s+rotateVec2\s*\(\s*vec2\s+\w+\s*,\s*float\s+\w+\s*\)"#,
+                                   options: .regularExpression) != nil,
+                      let call = line.range(of: #"^\s*vec2\s+\w+\s*=\s*rotateVec2\s*\(\s*[a-zA-Z_]\w*(?=\s*,)"#,
+                                            options: .regularExpression),
+                      let name = line[call].split(separator: "(").last?.trimmingCharacters(in: .whitespaces),
+                      source.range(of: #"(?m)^[ \t]*(?:varying|in)\s+vec4\s+"# + name + #"\s*;"#,
+                                   options: .regularExpression) != nil else { continue }
+                lines[number - 1].insert(contentsOf: ".xy", at: call.upperBound)
+            } else {
+                // Do not append a swizzle to a sum, a user function or a
+                // subsequent statement on the same source line.
+                let pattern = #"^([ \t]*vec3\s+\w+\s*=\s*(?:texSample2D|texture)\s*\(\s*\w+\s*,\s*(?:\w+(?:\.\w+)?|\w+\(\s*\w+(?:\.\w+)?\s*\))\s*\))(\s*;[ \t]*(?://[^\r\n]*)?\r?)$"#
+                let updated = line.replacingOccurrences(of: pattern, with: "$1.rgb$2", options: .regularExpression)
+                guard line != updated else { continue }
+                lines[number - 1] = updated
+            }
+            return lines.joined(separator: "\n")
+        }
+        // HLSL's optional loop hint is not GLSL. Do not touch array subscripts.
+        if diagnostics.contains("syntax error"), source.contains("[loop]") {
+            let cleaned = source.replacingOccurrences(
+                of: #"(?m)^[\t ]*\[loop\][\t ]*(?:\r?\n[\t ]*)?(?=(?:for|while)\s*\()"#,
+                with: "", options: .regularExpression
+            )
+            if cleaned != source { return cleaned }
+        }
+        // Only lower the expression rejected by glslang. HLSL permits a
+        // comparison as a numeric mask and truncates a wider vector to xy.
+        for diagnostic in diagnostics.components(separatedBy: "\n")
+            where diagnostic.hasPrefix("ERROR:") && diagnostic.contains("wrong operand types: no operation '*'") {
+            let parts = diagnostic.components(separatedBy: ": '*'")
+            guard let location = parts.first?.split(separator: ":").last,
+                  let number = Int(location), number > 0 else { continue }
+            var lines = source.components(separatedBy: "\n")
+            guard number <= lines.count else { continue }
+            let pattern: String
+            let replacement: String
+            if diagnostic.contains("bool' and a right operand of type ' const float'") {
+                pattern = #"^([ \t]*\w+[ \t]*\*=[ \t]*)(\(\s*\w+\s*(?:<=|>=|<|>)\s*\w+\s*\))(?=\s*\*\s*[0-9])"#
+                replacement = "$1float$2"
+            } else if diagnostic.contains("4-component vector of float' and a right operand of type ' uniform 2-component vector of float'") {
+                pattern = #"^([ \t]*vec2\s+\w+\s*=\s*)(\w+)(?=\s*\*\s*\w+\b)"#
+                replacement = "$1$2.xy"
+            } else { continue }
+            let line = lines[number - 1]
+            lines[number - 1] = line.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
+            if lines[number - 1] != line { return lines.joined(separator: "\n") }
+        }
         let scalar = diagnostics.contains("'scalar swizzle'")
         let mixed = diagnostics.contains("'mix' : no matching overloaded function")
-        guard scalar || mixed else { return nil }
+        let reciprocalRoot = diagnostics.contains("'rsqrt' : no matching overloaded function")
+        guard scalar || mixed || reciprocalRoot else { return nil }
         var extra = ""
         if scalar {
             extra += "#extension GL_ARB_shading_language_420pack : require\n"
+        }
+        if reciprocalRoot {
+            // Only retry a missing HLSL intrinsic. The initial compile still
+            // takes precedence for shaders declaring their own rsqrt overload.
+            extra += "#define rsqrt inversesqrt\n"
         }
         if mixed {
             for width in 2...4 {

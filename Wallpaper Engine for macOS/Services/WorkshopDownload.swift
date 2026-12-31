@@ -219,7 +219,7 @@ enum WorkshopDownload {
     }
 
     static func fetch(item: WorkshopItem, install: Bool, login: WorkshopLogin, input: WorkshopInput? = nil,
-                      event: @escaping @Sendable (WorkshopConsole.Event) async -> Void) async throws -> WEWallpaper {
+                      expectedKind: String? = nil, event: @escaping @Sendable (WorkshopConsole.Event) async -> Void) async throws -> WEWallpaper {
         guard WorkshopItem.parseID(item.id) == item.id else { throw WorkshopError.invalid }
         let library = WallpaperLibrary.directoryURL
         let temp = base.appendingPathComponent("Download-" + UUID().uuidString)
@@ -235,8 +235,198 @@ enum WorkshopDownload {
         }
         try Task.checkCancellation()
         let (url, project) = try WorkshopLibrary.install(from: source, id: item.id, library: library) {
-            try JSONDecoder().decode(WEProject.self, from: $0)
+            let project = try JSONDecoder().decode(WEProject.self, from: $0)
+            if let expectedKind, project.type.lowercased() != expectedKind.lowercased() { throw WorkshopError.unsupported }
+            return project
         }
         return WEWallpaper(using: project, where: url)
+    }
+}
+
+// MARK: - User-local Workshop command transport
+
+import AppKit
+
+/// The notification carries only a nonce. Arguments and replies live in a
+/// one-use, private directory under this user's cache, never in a URL handler.
+@MainActor
+enum WorkshopCLI {
+    typealias Reply = [String: Any]
+    private static let channel = "org.openwallpaperengine.mac.workshop.v1."
+    private static let fm = FileManager.default
+    private static var cache: URL {
+        fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(channel + "requests")
+    }
+
+    private static func failure(_ code: String) -> Reply { ["ok": false, "error": code] }
+
+    private static func privateFolder(_ url: URL) -> Bool {
+        guard let a = try? fm.attributesOfItem(atPath: url.path) else { return false }
+        return a[.type] as? FileAttributeType == .typeDirectory &&
+            a[.ownerAccountID] as? UInt32 == getuid() && a[.posixPermissions] as? Int == 0o700
+    }
+
+    static func run(_ args: [String]) async -> Never {
+        if args.isEmpty || args == ["--help"] || args == ["help"] {
+            print(WorkshopCommand.help)
+            exit(0)
+        }
+        let reply: Reply
+        do {
+            let command = try WorkshopCommand(args)
+            if command.action == .list {
+                let url = command.filters.url(query: command.query, page: command.page)
+                let result = try await WorkshopModel.load(url, filters: command.filters)
+                let items: [Reply] = result.items.map {
+                    ["id": $0.id, "title": $0.title, "kind": $0.kind, "bytes": $0.bytes, "url": $0.url.absoluteString]
+                }
+                reply = ["ok": true, "items": items, "page": command.page, "pages": result.pages, "total": result.total]
+            } else {
+                reply = try await send(args)
+            }
+        } catch is WorkshopCommand.Invalid {
+            reply = failure("invalid_arguments")
+        } catch is URLError {
+            reply = failure("network")
+        } catch WorkshopError.catalog {
+            reply = failure("catalog")
+        } catch {
+            reply = failure("app_unavailable")
+        }
+        let data = (try? JSONSerialization.data(withJSONObject: reply, options: [.sortedKeys, .withoutEscapingSlashes]))
+            ?? Data(#"{"ok":false,"error":"encoding"}"#.utf8)
+        FileHandle.standardOutput.write(data + Data([10]))
+        exit(reply["ok"] as? Bool == true ? 0 : 1)
+    }
+
+    private static func send(_ args: [String]) async throws -> Reply {
+        let bundle = Bundle.main.bundleURL
+        guard bundle.pathExtension == "app", let identifier = Bundle.main.bundleIdentifier else {
+            return failure("app_unavailable")
+        }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+            .filter { $0.processIdentifier != getpid() && $0.bundleURL?.standardizedFileURL == bundle.standardizedFileURL }
+        let host: NSRunningApplication
+        if let app = running.first {
+            host = app
+        } else {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = false
+            config.createsNewApplicationInstance = true
+            host = try await NSWorkspace.shared.openApplication(at: bundle, configuration: config)
+        }
+        guard host.processIdentifier != getpid() else { return failure("app_unavailable") }
+        try fm.createDirectory(at: cache, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let nonce = UUID().uuidString
+        let dir = cache.appendingPathComponent(nonce)
+        guard privateFolder(cache) else { return failure("private_cache") }
+        try fm.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: dir) }
+        let request = dir.appendingPathComponent("request")
+        let payload = Envelope(pid: getpid(), host: host.processIdentifier, created: Date(), arguments: args)
+        try JSONEncoder().encode(payload).write(to: request, options: .atomic)
+        for tick in 0..<7600 {
+            if let data = try? Data(contentsOf: dir.appendingPathComponent("response")),
+               let value = try JSONSerialization.jsonObject(with: data) as? Reply { return value }
+            if host.isTerminated { return failure("app_exited") }
+            if fm.fileExists(atPath: request.path) {
+                if tick >= 80 { return failure("app_unavailable") }
+                if tick % 2 == 0 {
+                    DistributedNotificationCenter.default().postNotificationName(
+                        .init(channel + String(host.processIdentifier)), object: nonce, userInfo: nil, deliverImmediately: true)
+                }
+            }
+            try await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return failure("timeout")
+    }
+
+    private struct Envelope: Codable {
+        let pid: Int32
+        let host: Int32
+        let created: Date
+        let arguments: [String]
+    }
+
+    static func listen() -> NSObjectProtocol {
+        DistributedNotificationCenter.default().addObserver(
+            forName: .init(channel + String(getpid())), object: nil, queue: .main
+        ) { note in
+            guard let nonce = note.object as? String, UUID(uuidString: nonce)?.uuidString == nonce else { return }
+            Task { @MainActor in await receive(nonce) }
+        }
+    }
+
+    private static func receive(_ nonce: String) async {
+        let dir = cache.appendingPathComponent(nonce)
+        let request = dir.appendingPathComponent("request")
+        let claimed = dir.appendingPathComponent("claimed")
+        guard privateFolder(cache), privateFolder(dir),
+              let info = try? request.resourceValues(forKeys: [.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey]),
+              info.isRegularFile == true, info.isSymbolicLink == false, (info.fileSize ?? Int.max) < 100_000,
+              (try? fm.moveItem(at: request, to: claimed)) != nil,
+              let bytes = try? Data(contentsOf: claimed), let payload = try? JSONDecoder().decode(Envelope.self, from: bytes),
+              payload.host == getpid(), payload.pid > 1, abs(payload.created.timeIntervalSinceNow) < 25,
+              let command = try? WorkshopCommand(payload.arguments) else { return }
+        let connected = { fm.fileExists(atPath: claimed.path) && Darwin.kill(payload.pid, 0) == 0 }
+        guard connected() else { return }
+        let reply = await execute(command, connected: connected)
+        guard connected(), let data = try? JSONSerialization.data(withJSONObject: reply) else { return }
+        try? data.write(to: dir.appendingPathComponent("response"), options: .atomic)
+    }
+
+    private static func execute(_ command: WorkshopCommand, connected: @escaping () -> Bool) async -> Reply {
+        let app = AppDelegate.shared
+        let player = app.wallpaperViewModel
+        let model = app.workshop
+        if command.action == .open {
+            model.query = command.query
+            model.filters = command.filters
+            model.browse(command.page)
+            app.contentViewModel.topTabBarSelection = 2
+            app.mainWindowController.window?.deminiaturize(nil)
+            app.mainWindowController.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return ["ok": true, "opened": true, "page": command.page]
+        }
+        guard let id = command.id else { return failure("invalid_arguments") }
+        let target = WallpaperLibrary.directoryURL.appendingPathComponent(id).standardizedFileURL.path
+        func selected() -> Bool { player.currentWallpaper.wallpaperDirectory.standardizedFileURL.path == target }
+        if command.action == .apply {
+            guard !model.busy, !model.showingLogin else { return failure("busy") }
+            let original = player.currentWallpaper.wallpaperDirectory
+            do {
+                let wallpaper = try await model.fetchCommand(id: id, kind: command.filters.kind, connected: connected)
+                guard connected(), player.currentWallpaper.wallpaperDirectory == original else { return failure("interrupted") }
+                app.contentViewModel.applyWorkshopWallpaper(wallpaper, player: player)
+            } catch WorkshopError.signIn, WorkshopError.expired { return failure("login_required") }
+            catch WorkshopError.unsupported { return failure("wrong_type") }
+            catch WorkshopError.denied { return failure("denied") }
+            catch WorkshopError.timeout { return failure("timeout") }
+            catch is CancellationError { return failure("cancelled") }
+            catch { return failure("download_or_import") }
+        }
+        // A scene can be selected while the old framebuffer is still visible.
+        // Only acknowledge playback for this exact scene's first committed frame.
+        for _ in 0..<240 {
+            guard connected(), selected() else { return failure("not_current") }
+            let kind = player.currentWallpaper.project.type.lowercased()
+            var result: Reply = ["ok": true, "id": id, "kind": kind, "pid": getpid(), "phase": "selected"]
+            guard kind == "scene" else { return result }
+            if player.rendererResourcesSuspended { return failure("suspended") }
+            if let selection = player.sceneViewModel.diagnosticSelection, selection.identity == target {
+                let snapshot = selection.journal.snapshot
+                result["phase"] = snapshot.phase.rawValue
+                result["issues"] = snapshot.issues.map { ["kind": $0.code.kind.rawValue, "context": $0.context] }
+                result["truncated"] = snapshot.truncated
+                if snapshot.phase == .failed {
+                    result["ok"] = false
+                    result["error"] = "render_failed"
+                }
+                if command.action == .status || snapshot.phase == .playing || snapshot.phase == .failed { return result }
+            } else if command.action == .status { return result }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return failure("first_frame_timeout")
     }
 }
